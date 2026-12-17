@@ -1,0 +1,36 @@
+{
+  "run_id": "2026-12-13_test-synth_r03",
+  "output_root": "./01_raw",
+  "seed": 4201,
+  "item_count": 8,
+  "abort_on_error": false,
+  "voice_id": "kick_synth_voice",
+  "voice_params": {
+    "duration_sec": 0.35,
+    "gain": 0.72
+  },
+  "modifiers": [
+    {
+      "id": "drive_modifier",
+      "params": {
+        "drive": 1.6,
+        "dry_wet": 0.8
+      }
+    },
+    {
+      "id": "delay_modifier",
+      "params": {
+        "delay_ms": 140.0,
+        "feedback": 0.4,
+        "damping": 0.25,
+        "dry_wet": 0.3
+      }
+    }
+  ],
+  "audio": {
+    "sample_rate": 48000,
+    "bit_depth": 24,
+    "channels": 2,
+    "block_size": 256
+  }
+}

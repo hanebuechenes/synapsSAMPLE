@@ -1,0 +1,11 @@
+build/
+01_raw/
+02_processed/
+04_exports/
+*.wav
+*.flac
+*.mp3
+*.ogg
+__pycache__/
+*.pyc
+.venv/

@@ -1,0 +1,56 @@
+{
+  "run_id": "2026-12-16_synaps-crisp-hihat_r01",
+  "output_root": "./01_raw",
+  "seed": 9301,
+  "item_count": 4,
+  "abort_on_error": false,
+  "voice_id": "synaps_drum_voice",
+  "voice_params": {
+    "duration_sec": 0.22,
+    "base_freq_hz": 1450.0,
+    "pitch_env_oct": 0.8,
+    "pitch_decay_ms": 6.0,
+    "amp_decay_ms": 52.0,
+    "fm_ratio": 3.87,
+    "fm_amount": 1.85,
+    "fm_decay_ms": 22.0,
+    "noise_mix": 0.68,
+    "noise_decay_ms": 34.0,
+    "noise_hp_hz": 6400.0,
+    "filter_cutoff_hz": 11500.0,
+    "filter_q": 1.1,
+    "drive": 1.35,
+    "gain": 0.80,
+    "humanize_pct": 5.0
+  },
+  "sweep": {
+    "target": "voice_params.amp_decay_ms",
+    "values": [28.0, 48.0, 75.0, 115.0]
+  },
+  "modifiers": [
+    {
+      "id": "transient_shaper_modifier",
+      "params": {
+        "attack": 0.50,
+        "sustain": -0.10,
+        "fast_ms": 1.5,
+        "slow_ms": 30.0,
+        "dry_wet": 1.0
+      }
+    },
+    {
+      "id": "wavefolder_modifier",
+      "params": {
+        "fold_gain": 1.8,
+        "post_lp_hz": 13500.0,
+        "dry_wet": 0.35
+      }
+    }
+  ],
+  "audio": {
+    "sample_rate": 48000,
+    "bit_depth": 24,
+    "channels": 2,
+    "block_size": 256
+  }
+}

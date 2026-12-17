@@ -1,0 +1,21 @@
+{
+  "run_id": "2026-12-15_deep_sub_r01",
+  "output_root": "./01_raw",
+  "seed": 1337,
+  "item_count": 2,
+  "abort_on_error": false,
+  "voice_id": "synapsdsp_voice",
+  "voice_params": {
+    "module": "deep_sub",
+    "duration_sec": 0.65,
+    "note": 33,
+    "velocity": 112,
+    "gain": 0.85
+  },
+  "audio": {
+    "sample_rate": 48000,
+    "bit_depth": 24,
+    "channels": 2,
+    "block_size": 256
+  }
+}

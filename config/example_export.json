@@ -1,0 +1,10 @@
+{
+  "pack_id": "2026-12-13_kick-drive-delay_p01",
+  "output_root": "./04_exports",
+  "targets": [
+    "mpc_x",
+    "ableton_live"
+  ],
+  "mpc_max_name_len": 32,
+  "include_warn": true
+}

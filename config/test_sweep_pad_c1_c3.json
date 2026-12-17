@@ -1,0 +1,27 @@
+{
+  "run_id": "2026-12-13_212333_sweep-pad_C1-C3",
+  "output_root": "./01_raw",
+  "seed": 4201,
+  "seed_mode": "per_step",
+  "item_count": 25,
+  "abort_on_error": false,
+  "key_range": "C1..C3",
+  "root_note": "C2",
+  "voice_id": "pad_synth_voice",
+  "voice_params": {
+    "midi_note": "C2",
+    "duration_sec": 1.2,
+    "gain": 0.65
+  },
+  "modifiers": [],
+  "sweep": {
+    "target": "voice_params.midi_note",
+    "key_range": "C1..C3"
+  },
+  "audio": {
+    "sample_rate": 48000,
+    "bit_depth": 24,
+    "channels": 2,
+    "block_size": 256
+  }
+}

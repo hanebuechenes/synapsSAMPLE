@@ -1,0 +1,36 @@
+{
+  "run_id": "2026-12-16_deep-sub-delay_r01",
+  "output_root": "./01_raw",
+  "seed": 9001,
+  "item_count": 6,
+  "abort_on_error": false,
+  "voice_id": "synapsdsp_voice",
+  "voice_params": {
+    "module": "deep_sub",
+    "duration_sec": 0.75,
+    "velocity": 115,
+    "gain": 0.85
+  },
+  "sweep": {
+    "target": "voice_params.note",
+    "values": [33, 35, 36, 38, 40, 41]
+  },
+  "modifiers": [
+    {
+      "id": "synapsdsp_modifier",
+      "params": {
+        "module": "stereo_delay",
+        "delay_time_ms": 190.0,
+        "feedback": 0.35,
+        "damping": 0.40,
+        "mix": 0.25
+      }
+    }
+  ],
+  "audio": {
+    "sample_rate": 48000,
+    "bit_depth": 24,
+    "channels": 2,
+    "block_size": 256
+  }
+}

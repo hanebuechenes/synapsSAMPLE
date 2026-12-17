@@ -1,0 +1,12 @@
+{
+  "pack_id": "2026-12-13_gui-session_r06_p01",
+  "output_root": "./04_exports",
+  "targets": [
+    "mpc_x",
+    "ableton_live"
+  ],
+  "key_range": "C1..C4",
+  "root_note": "C2",
+  "mpc_max_name_len": 48,
+  "include_warn": true
+}

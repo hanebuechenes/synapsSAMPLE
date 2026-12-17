@@ -1,0 +1,35 @@
+{
+  "run_id": "2026-12-13_sweep-kick_r04",
+  "output_root": "./01_raw",
+  "seed": 4201,
+  "seed_mode": "per_step",
+  "item_count": 6,
+  "abort_on_error": false,
+  "voice_id": "kick_synth_voice",
+  "voice_params": {
+    "duration_sec": 0.35,
+    "end_freq_hz": 45.0,
+    "gain": 0.72
+  },
+  "sweep": {
+    "target": "voice_params.start_freq_hz",
+    "start": 110.0,
+    "step": 18.0,
+    "count": 6
+  },
+  "modifiers": [
+    {
+      "id": "drive_modifier",
+      "params": {
+        "drive": 1.5,
+        "dry_wet": 0.75
+      }
+    }
+  ],
+  "audio": {
+    "sample_rate": 48000,
+    "bit_depth": 24,
+    "channels": 2,
+    "block_size": 256
+  }
+}

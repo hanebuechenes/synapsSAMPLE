@@ -1,0 +1,24 @@
+{
+  "run_id": "2026-12-15_deep-sub-notes_r01",
+  "output_root": "./01_raw",
+  "seed": 777,
+  "item_count": 8,
+  "abort_on_error": false,
+  "voice_id": "synapsdsp_voice",
+  "voice_params": {
+    "module": "deep_sub",
+    "duration_sec": 0.70,
+    "velocity": 115,
+    "gain": 0.85
+  },
+  "sweep": {
+    "target": "voice_params.note",
+    "values": [33, 34, 35, 36, 37, 38, 39, 40]
+  },
+  "audio": {
+    "sample_rate": 48000,
+    "bit_depth": 24,
+    "channels": 2,
+    "block_size": 256
+  }
+}

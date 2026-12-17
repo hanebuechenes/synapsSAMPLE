@@ -1,0 +1,23 @@
+{
+  "proc_id": "p01",
+  "output_root": "./02_processed",
+  "skip_raw_rejected": true,
+  "trim": {
+    "silence_threshold_dbfs": -55.0,
+    "pre_attack_ms": 2.0,
+    "post_tail_ms": 15.0
+  },
+  "fades": {
+    "in_ms": 1.5,
+    "out_ms": 8.0
+  },
+  "normalization": {
+    "mode": "peak",
+    "target_peak_dbfs": -1.0
+  },
+  "audio": {
+    "sample_rate": 48000,
+    "bit_depth": 24,
+    "channels": 2
+  }
+}

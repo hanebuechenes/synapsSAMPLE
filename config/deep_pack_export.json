@@ -1,0 +1,10 @@
+{
+  "pack_id": "2026-12-15_deep-techno-voices_p01",
+  "output_root": "./04_exports",
+  "targets": [
+    "mpc_x",
+    "ableton_live"
+  ],
+  "mpc_max_name_len": 32,
+  "include_warn": true
+}

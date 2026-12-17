@@ -1,0 +1,43 @@
+{
+  "run_id": "2026-12-13_gui-session_r06",
+  "output_root": "./01_raw",
+  "seed": 4201,
+  "seed_mode": "per_step",
+  "item_count": 6,
+  "abort_on_error": false,
+  "voice_id": "bass_synth_voice",
+  "voice_params": {
+    "duration_sec": 0.35,
+    "start_freq_hz": 110.0,
+    "end_freq_hz": 45.0,
+    "gain": 0.72
+  },
+  "modifiers": [
+    {
+      "id": "drive_modifier",
+      "params": {
+        "drive": 1.5,
+        "dry_wet": 0.75
+      }
+    }
+  ],
+  "key_range": "C1..C4",
+  "root_note": "C2",
+  "audio": {
+    "sample_rate": 48000,
+    "bit_depth": 24,
+    "channels": 2,
+    "block_size": 256
+  },
+  "sweep": {
+    "target": "voice_params.start_freq_hz",
+    "values": [
+      36,
+      40,
+      43,
+      48,
+      55,
+      60
+    ]
+  }
+}

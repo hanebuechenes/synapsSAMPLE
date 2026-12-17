@@ -1,0 +1,43 @@
+{
+  "run_id": "2026-12-15_deep-perc-chain_r01",
+  "output_root": "./01_raw",
+  "seed": 4242,
+  "item_count": 2,
+  "abort_on_error": false,
+  "voice_id": "synapsdsp_voice",
+  "voice_params": {
+    "module": "deep_perc",
+    "duration_sec": 0.75,
+    "note": 40,
+    "velocity": 118,
+    "gain": 0.85
+  },
+  "modifiers": [
+    {
+      "id": "svf_filter_modifier",
+      "params": {
+        "mode": "bp",
+        "cutoff_hz": 1650.0,
+        "q": 2.4,
+        "drive": 1.6,
+        "dry_wet": 0.85
+      }
+    },
+    {
+      "id": "synapsdsp_modifier",
+      "params": {
+        "module": "stereo_delay",
+        "delay_time_ms": 210.0,
+        "feedback": 0.42,
+        "damping": 0.35,
+        "mix": 0.30
+      }
+    }
+  ],
+  "audio": {
+    "sample_rate": 48000,
+    "bit_depth": 24,
+    "channels": 2,
+    "block_size": 256
+  }
+}
