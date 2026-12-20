@@ -366,6 +366,24 @@ def read_config(name: str) -> dict[str, Any]:
     return {"name": target.name, "content": target.read_text(encoding="utf-8")}
 
 
+
+@app.post("/api/configs")
+def create_config(req: ConfigSaveRequest) -> dict[str, Any]:
+    safe = Path(req.name).name
+    if not safe.endswith(".json"):
+        safe = f"{safe}.json"
+    if safe in {".", ".."} or "/" in safe or "\\" in safe:
+        raise HTTPException(status_code=400, detail="Invalid config name")
+    try:
+        json.loads(req.content)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid JSON: {exc}")
+    target = CONFIG_DIR / safe
+    if target.exists():
+        raise HTTPException(status_code=409, detail="Config already exists")
+    target.write_text(req.content, encoding="utf-8")
+    return {"ok": True, "name": safe}
+
 @app.put("/api/configs/{name}")
 def write_config(name: str, req: ConfigSaveRequest) -> dict[str, Any]:
     safe = Path(name).name

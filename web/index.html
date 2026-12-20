@@ -54,6 +54,18 @@
     .pack-title { font-size: 12px; font-weight: 700; color: var(--warn); word-break: break-all; }
     .pack-meta { font-size: 10px; color: var(--muted); margin-top: 4px; }
     .sample-row.playing td { color: var(--warn); background: rgba(255,42,133,.14); }
+    .preset-bar {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+      padding: 10px 14px; border-radius: 8px;
+      background: linear-gradient(90deg, #4c0519 0%, #7f1d1d 55%, #450a0a 100%);
+      border: 1px solid #ff3b5c; box-shadow: 0 0 0 1px rgba(255,42,133,.25), 0 8px 24px rgba(0,0,0,.35);
+    }
+    .preset-bar .preset-label { font-size: 11px; font-weight: 700; letter-spacing: .1em; color: #ffe4e6; text-transform: uppercase; }
+    .preset-bar select { background: #2a0610; color: #fff1f2; border: 1px solid #fb7185; min-width: 260px; font-weight: 600; }
+    .preset-bar button.load-btn { background: #9f1239; border-color: #fb7185; color: #fff; }
+    .preset-bar button.save-btn { background: #be123c; border-color: #fda4af; color: #fff; }
+    .preset-bar button.new-btn { background: #4c0519; border-color: #ff3b5c; color: #ffe4e6; }
+    .preset-bar .preset-status { font-size: 11px; color: #fecdd3; margin-left: auto; }
 </style>
 </head>
 <body>
@@ -68,7 +80,16 @@
     </div>
   </header>
   <main>
-    <section id="tab-pipeline" class="panel active two-col">
+    <section id="tab-pipeline" class="panel active">
+      <div class="preset-bar">
+        <span class="preset-label">PRESET / CONFIG SET</span>
+        <select id="preset_select"></select>
+        <button class="load-btn" onclick="presetLoad()">Load</button>
+        <button class="save-btn" onclick="presetSave()">Save</button>
+        <button class="new-btn" onclick="presetNew()">New</button>
+        <span class="preset-status" id="preset_status">bereit</span>
+      </div>
+      <div class="panel active two-col" style="padding:0">
       <div class="card">
         <h2>Run, Voice &amp; Audio</h2>
         <div class="grid">
@@ -143,6 +164,7 @@
         <h2>Jobs &amp; Live-Log</h2>
         <table><thead><tr><th>ID</th><th>Action</th><th>Status</th><th>RC</th><th>Log</th></tr></thead><tbody id="jobs"></tbody></table>
         <pre id="log">Wähle einen Job aus.</pre>
+      </div>
       </div>
     </section>
 
@@ -425,6 +447,7 @@
       const names = await (await fetch('/api/configs')).json();
       document.getElementById('cfg_buttons').innerHTML = names.map(n => `<button onclick="openConfig('${n}')">${n}</button>`).join('');
       if (names.length) await openConfig(names.includes(activeConfig) ? activeConfig : names[0]);
+      await syncPresetDropdown(activeConfig);
     }
     async function openConfig(name) {
       activeConfig = name;
@@ -541,6 +564,133 @@
     document.getElementById('pack_player').addEventListener('ended', () => {
       if (!document.getElementById('pack_loop').checked) playOffset(1);
     });
+
+  
+    async function syncPresetDropdown(preferredName = null) {
+      const names = await (await fetch('/api/configs')).json();
+      const sel = document.getElementById('preset_select');
+      if (!sel) return;
+      const target = preferredName || activeConfig || names[0] || 'gui_job.json';
+      sel.innerHTML = names.map(n => `<option value="${n}">${n}</option>`).join('');
+      if (names.includes(target)) sel.value = target;
+    }
+
+    function applyConfigObjectToForm(name, obj) {
+      if (!obj || typeof obj !== 'object') return;
+      if (obj.run_id) document.getElementById('run_id').value = obj.run_id;
+      if (obj.pack_id) document.getElementById('pack_id').value = obj.pack_id;
+      if (obj.seed !== undefined && obj.seed !== null) document.getElementById('seed').value = obj.seed;
+      if (obj.seed_mode) document.getElementById('seed_mode').value = obj.seed_mode;
+      if (obj.item_count !== undefined) document.getElementById('item_count').value = obj.item_count;
+      if (obj.abort_on_error !== undefined) document.getElementById('abort_on_error').checked = Boolean(obj.abort_on_error);
+      if (obj.key_range) document.getElementById('key_range').value = obj.key_range;
+      if (obj.root_note) document.getElementById('root_note').value = obj.root_note;
+      if (obj.mpc_max_name_len !== undefined) document.getElementById('mpc_max_name_len').value = obj.mpc_max_name_len;
+      if (obj.include_warn !== undefined) document.getElementById('include_warn').checked = Boolean(obj.include_warn);
+      if (Array.isArray(obj.targets)) {
+        document.getElementById('target_mpc').checked = obj.targets.includes('mpc_x');
+        document.getElementById('target_ableton').checked = obj.targets.includes('ableton_live');
+      }
+      if (obj.audio && typeof obj.audio === 'object') {
+        if (obj.audio.sample_rate) document.getElementById('sample_rate').value = obj.audio.sample_rate;
+        if (obj.audio.bit_depth) document.getElementById('bit_depth').value = obj.audio.bit_depth;
+        if (obj.audio.channels) document.getElementById('channels').value = obj.audio.channels;
+        if (obj.audio.block_size) document.getElementById('block_size').value = obj.audio.block_size;
+      }
+      if (obj.voice_params && typeof obj.voice_params === 'object') {
+        const vp = obj.voice_params;
+        if (vp.module && dspModules[vp.module]) document.getElementById('dsp_module').value = vp.module;
+        fillPresetSelectFrom(dspModules, document.getElementById('dsp_module'), document.getElementById('dsp_preset'));
+        if (vp.preset) document.getElementById('dsp_preset').value = vp.preset;
+        if (vp.note !== undefined) document.getElementById('note').value = vp.note;
+        if (vp.velocity !== undefined) document.getElementById('velocity').value = vp.velocity;
+        if (vp.duration_sec !== undefined) document.getElementById('duration_sec').value = vp.duration_sec;
+        if (vp.start_freq_hz !== undefined) document.getElementById('start_freq_hz').value = vp.start_freq_hz;
+        if (vp.end_freq_hz !== undefined) document.getElementById('end_freq_hz').value = vp.end_freq_hz;
+        if (vp.gain !== undefined) document.getElementById('gain').value = vp.gain;
+      }
+      if (Array.isArray(obj.dsp_chain)) {
+        chain = obj.dsp_chain.map(c => ({module: c.module || 'chain_filter', preset: c.preset || 'default', params: c.params || {}}));
+        selectedChainIdx = 0;
+        renderChain();
+      }
+      if (obj.sweep && typeof obj.sweep === 'object') {
+        if (obj.sweep.target) document.getElementById('sweep_target').value = obj.sweep.target;
+        if (Array.isArray(obj.sweep.values)) document.getElementById('sweep_values').value = obj.sweep.values.join(',');
+      }
+      if (name.includes('export')) {
+        document.getElementById('export_config').value = name;
+      } else if (name.includes('proc')) {
+        document.getElementById('proc_config').value = name;
+      } else {
+        document.getElementById('job_config').value = name;
+      }
+    }
+
+    async function presetLoad() {
+      const sel = document.getElementById('preset_select');
+      const name = sel ? sel.value : activeConfig;
+      if (!name) return;
+      const r = await fetch(`/api/configs/${encodeURIComponent(name)}`);
+      if (!r.ok) {
+        document.getElementById('preset_status').textContent = `Fehler beim Laden (${r.status})`;
+        return;
+      }
+      const data = await r.json();
+      activeConfig = data.name;
+      document.getElementById('cfg_editor').value = data.content;
+      try {
+        applyConfigObjectToForm(data.name, JSON.parse(data.content));
+      } catch (_) {}
+      document.getElementById('preset_status').textContent = `geladen: ${data.name}`;
+    }
+
+    async function presetSave() {
+      const sel = document.getElementById('preset_select');
+      const name = (sel && sel.value) || activeConfig;
+      if (!name) return;
+      let content = document.getElementById('cfg_editor').value;
+      if (!content || !content.trim()) {
+        const cur = await fetch(`/api/configs/${encodeURIComponent(name)}`);
+        if (cur.ok) content = (await cur.json()).content;
+      }
+      const r = await fetch(`/api/configs/${encodeURIComponent(name)}`, {
+        method: 'PUT',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({name, content}),
+      });
+      const res = await r.json();
+      document.getElementById('cfg_status').textContent = JSON.stringify(res, null, 2);
+      document.getElementById('preset_status').textContent = r.ok ? `gespeichert: ${name}` : `Fehler: ${res.detail || r.status}`;
+    }
+
+    async function presetNew() {
+      const suggested = `wasser_wasser_${new Date().toISOString().slice(0,10)}.json`;
+      const rawName = prompt('Neuer Preset-/Config-Dateiname (.json):', suggested);
+      if (!rawName) return;
+      const name = rawName.trim().endsWith('.json') ? rawName.trim() : `${rawName.trim()}.json`;
+      let template = document.getElementById('cfg_editor').value.trim();
+      if (!template) {
+        const base = await fetch('/api/configs/gui_job.json');
+        template = base.ok ? (await base.json()).content : '{"run_id":"new_run","item_count":6}';
+      }
+      const r = await fetch('/api/configs', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({name, content: template}),
+      });
+      const res = await r.json();
+      document.getElementById('cfg_status').textContent = JSON.stringify(res, null, 2);
+      if (!r.ok) {
+        document.getElementById('preset_status').textContent = `Fehler: ${res.detail || r.status}`;
+        return;
+      }
+      activeConfig = res.name;
+      await loadConfigs();
+      await syncPresetDropdown(res.name);
+      await presetLoad();
+      document.getElementById('preset_status').textContent = `neu angelegt: ${res.name}`;
+    }
 
   </script>
 </body>
