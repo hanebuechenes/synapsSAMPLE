@@ -66,11 +66,58 @@
     .preset-bar button.save-btn { background: #be123c; border-color: #fda4af; color: #fff; }
     .preset-bar button.new-btn { background: #4c0519; border-color: #ff3b5c; color: #ffe4e6; }
     .preset-bar .preset-status { font-size: 11px; color: #fecdd3; margin-left: auto; }
+
+/* PRESET_BRAIN_BAR_POLISH_V1 */
+#presetBrainShell {
+  margin: 12px 18px 0 18px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(244, 63, 94, 0.55);
+  background: rgba(127, 29, 29, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+#presetConfigBox {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+}
+#presetConfigBox > div {
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr) auto auto auto;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+}
+#brainAssistRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+}
+
 </style>
 </head>
 <body>
   <header>
-    <div id="presetConfigBox" data-v="PRESET_CONFIG_SPLIT_V2" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:center;width:100%;">
+    <div class="brand">SYNAPSLABS <span>//</span> synapsSAMPLE v3.1</div>
+    <div class="tabs">
+      <button class="tab active" data-tab="pipeline">Pipeline &amp; DSP</button>
+      <button class="tab" data-tab="library">Raw / Proc / Exports</button>
+      <button class="tab" data-tab="configs">Job &amp; Export JSON</button>
+      <button class="tab" data-tab="packs">Packs &amp; Audition</button>
+      <button class="tab" data-tab="registry">Registry &amp; CLI</button>
+    </div>
+  </header>
+
+  <section id="presetBrainShell">
+    <div id="presetConfigBox" data-v="PRESET_CONFIG_SPLIT_V2" >
         <div style="display:grid;grid-template-columns:64px minmax(0,1fr) auto auto auto;gap:6px;align-items:center;min-width:0;">
           <span style="font-size:11px;letter-spacing:0.05em;white-space:nowrap;">PRESET</span>
           <select id="preset_select" style="width:100%;min-width:0;"></select>
@@ -86,7 +133,7 @@
           <button type="button" class="new-btn" onclick="configNew()">New</button>
         </div>
       </div>
-        <div id="brainAssistRow" data-v="BRAIN_ASSIST_ROW_V3" style="flex-basis:100%;width:100%;display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.12);">
+    <div id="brainAssistRow" data-v="BRAIN_ASSIST_ROW_V3" >
           <span style="font-size:11px;letter-spacing:0.06em;opacity:0.85;">BRAIN</span>
           <select id="brainField" title="Brain Assist Feld">
             <option value="voice_params.module">module</option>
@@ -98,6 +145,7 @@
           <button type="button" onclick="brainPullPreset()">Brain: Set holen</button>
           <span class="preset-status" id="preset_status" style="margin-left:auto;white-space:nowrap;">bereit</span>
         </div>
+  </section>
       </div>
       <div class="panel active two-col" style="padding:0">
       <div class="card">
