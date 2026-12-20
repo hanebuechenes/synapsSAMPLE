@@ -401,6 +401,71 @@ def stream_library_file(stage: str, path: str) -> FileResponse:
     return FileResponse(str(target), media_type=media)
 
 
+
+@app.get("/api/packs/{pack_id}")
+def get_pack_details(pack_id: str) -> dict[str, Any]:
+    safe_name = Path(pack_id).name
+    pack_dir = OUT_DIR / safe_name
+    if not pack_dir.is_dir():
+        raise HTTPException(status_code=404, detail="Pack directory not found")
+
+    files: list[dict[str, Any]] = []
+    for f in sorted(pack_dir.rglob("*")):
+        if not f.is_file():
+            continue
+        rel = str(f.relative_to(pack_dir))
+        parts = f.relative_to(pack_dir).parts
+        target = parts[0] if len(parts) > 1 and parts[0] in ("ableton_live", "mpc_x") else "root"
+        files.append({
+            "rel_path": rel,
+            "target": target,
+            "size": f.stat().st_size,
+            "ext": f.suffix.lower(),
+            "is_audio": f.suffix.lower() in {".wav", ".flac", ".aif", ".aiff", ".ogg"},
+        })
+
+    manifest_path = pack_dir / "pack_manifest.json"
+    manifest: dict[str, Any] = {}
+    if manifest_path.is_file():
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except Exception:
+            manifest = {}
+
+    tracklist_path = pack_dir / "TRACKLIST.csv"
+    tracklist = tracklist_path.read_text(encoding="utf-8", errors="replace") if tracklist_path.is_file() else ""
+
+    return {
+        "pack_id": safe_name,
+        "manifest": manifest,
+        "tracklist": tracklist,
+        "files": files,
+    }
+
+
+@app.get("/api/packs/{pack_id}/file")
+def stream_pack_file(pack_id: str, path: str) -> FileResponse:
+    safe_name = Path(pack_id).name
+    pack_dir = OUT_DIR / safe_name
+    if not pack_dir.is_dir():
+        raise HTTPException(status_code=404, detail="Pack directory not found")
+    target = _safe_resolve_under(pack_dir, path)
+    if not target.is_file():
+        raise HTTPException(status_code=404, detail="File not found")
+    ext = target.suffix.lower()
+    media = "application/octet-stream"
+    if ext == ".wav":
+        media = "audio/wav"
+    elif ext == ".flac":
+        media = "audio/flac"
+    elif ext == ".ogg":
+        media = "audio/ogg"
+    elif ext == ".json":
+        media = "application/json"
+    elif ext in {".csv", ".txt"}:
+        media = "text/plain; charset=utf-8"
+    return FileResponse(str(target), media_type=media)
+
 @app.get("/api/exports")
 def list_exports() -> list[dict[str, Any]]:
     if not OUT_DIR.exists():

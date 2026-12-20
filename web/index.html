@@ -48,7 +48,13 @@
     .completed { background: rgba(52,211,153,.16); color: var(--ok); }
     .running, .queued { background: rgba(56,189,248,.18); color: var(--accent-2); }
     .failed { background: rgba(255,59,92,.2); color: var(--danger); }
-  </style>
+      .pack-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; margin-bottom: 10px; }
+    .pack-card { background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 9px; cursor: pointer; }
+    .pack-card.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+    .pack-title { font-size: 12px; font-weight: 700; color: var(--warn); word-break: break-all; }
+    .pack-meta { font-size: 10px; color: var(--muted); margin-top: 4px; }
+    .sample-row.playing td { color: var(--warn); background: rgba(255,42,133,.14); }
+</style>
 </head>
 <body>
   <header>
@@ -57,6 +63,7 @@
       <button class="tab active" data-tab="pipeline">Pipeline &amp; DSP</button>
       <button class="tab" data-tab="library">Raw / Proc / Exports</button>
       <button class="tab" data-tab="configs">Job &amp; Export JSON</button>
+      <button class="tab" data-tab="packs">Packs &amp; Audition</button>
       <button class="tab" data-tab="registry">Registry &amp; CLI</button>
     </div>
   </header>
@@ -163,6 +170,34 @@
         <textarea id="cfg_editor"></textarea>
         <div class="actions"><button class="primary" onclick="saveConfig()">JSON speichern</button></div>
         <pre id="cfg_status">Bereit.</pre>
+      </div>
+    </section>
+
+    <section id="tab-packs" class="panel two-col">
+      <div class="card">
+        <h2>Fertige Sample Packs (04_exports)</h2>
+        <div id="pack_cards" class="pack-grid"></div>
+        <div class="actions" style="margin-top:0;margin-bottom:8px">
+          <button onclick="setPackTargetFilter('all')">Alle Targets</button>
+          <button onclick="setPackTargetFilter('ableton_live')">Ableton Live</button>
+          <button onclick="setPackTargetFilter('mpc_x')">MPC X</button>
+          <button onclick="loadPackManifest()">Manifest</button>
+          <button onclick="loadPackTracklist()">TRACKLIST.csv</button>
+        </div>
+        <table><thead><tr><th>Sample / Datei</th><th>Target</th><th>Bytes</th><th>Aktion</th></tr></thead><tbody id="pack_files"></tbody></table>
+      </div>
+      <div class="card">
+        <h2>Audition Player &amp; Pack-Inspektor</h2>
+        <div id="now_playing" style="font-size:12px;color:var(--warn);margin-bottom:6px">Kein Sample gewählt.</div>
+        <audio id="pack_player" controls style="width:100%"></audio>
+        <div class="actions">
+          <button onclick="playOffset(-1)">Prev</button>
+          <button onclick="playOffset(1)">Next</button>
+          <label style="flex-direction:row;align-items:center;gap:4px"><input type="checkbox" id="pack_loop" /> Loop</label>
+          <button onclick="dedupActivePack()">Dedup</button>
+          <button class="primary" onclick="syncActivePack()">PG Sync</button>
+        </div>
+        <pre id="pack_inspector">Wähle ein Pack aus.</pre>
       </div>
     </section>
 
@@ -275,18 +310,23 @@
       renderChain();
     }
 
+    let dspEffects = {};
     async function loadDspCatalog() {
       const data = await (await fetch('/api/dsp/catalog')).json();
-      dspModules = data.modules || {};
-      const mods = Object.keys(dspModules);
-      for (const id of ['dsp_module', 'chain_module']) {
-        const sel = document.getElementById(id);
-        sel.innerHTML = mods.map(m => `<option value="${m}">${m}</option>`).join('');
-      }
-      document.getElementById('dsp_module').onchange = () => fillPresetSelect(document.getElementById('dsp_module'), document.getElementById('dsp_preset'));
-      document.getElementById('chain_module').onchange = () => fillPresetSelect(document.getElementById('chain_module'), document.getElementById('chain_preset'));
-      fillPresetSelect(document.getElementById('dsp_module'), document.getElementById('dsp_preset'));
-      fillPresetSelect(document.getElementById('chain_module'), document.getElementById('chain_preset'));
+      dspModules = data.sources || data.modules || {};
+      dspEffects = data.effects || {};
+      const srcSel = document.getElementById('dsp_module');
+      const fxSel = document.getElementById('chain_module');
+      srcSel.innerHTML = Object.keys(dspModules).map(m => `<option value="${m}">${m}</option>`).join('');
+      fxSel.innerHTML = Object.keys(dspEffects).map(m => `<option value="${m}">${m}</option>`).join('');
+      srcSel.onchange = () => fillPresetSelectFrom(dspModules, srcSel, document.getElementById('dsp_preset'));
+      fxSel.onchange = () => fillPresetSelectFrom(dspEffects, fxSel, document.getElementById('chain_preset'));
+      fillPresetSelectFrom(dspModules, srcSel, document.getElementById('dsp_preset'));
+      fillPresetSelectFrom(dspEffects, fxSel, document.getElementById('chain_preset'));
+    }
+    function fillPresetSelectFrom(catalog, modSel, preSel) {
+      const presets = (catalog[modSel.value] && catalog[modSel.value].presets) || ['default'];
+      preSel.innerHTML = presets.map(p => `<option value="${p}">${p}</option>`).join('');
     }
 
     function reqPayload(action='pipeline') {
@@ -404,6 +444,7 @@
       const jobs = await (await fetch('/api/jobs')).json();
       document.getElementById('jobs').innerHTML = jobs.map(j => `<tr><td>${j.id}</td><td>${j.action || 'legacy'}</td><td><span class="badge ${j.status}">${j.status}</span></td><td>${j.exit_code ?? '-'}</td><td><button onclick="loadLog('${j.id}')">Log</button></td></tr>`).join('');
       const ex = await (await fetch('/api/exports')).json();
+      window.__latestExports = ex; renderPackCards(); if (!activePackId && ex.length) selectPack(ex[0].pack_id);
       document.getElementById('exports').innerHTML = ex.map(e => `<tr><td>${e.pack_id}</td><td>${e.wav_count}</td><td><button onclick="runDedup('${e.pack_id}')">Dedup</button></td><td><button onclick="runSync('${e.pack_id}')">Sync</button></td></tr>`).join('');
       if (activeJobId) await loadLog(activeJobId);
     }
@@ -417,6 +458,90 @@
       await refreshAll();
       setInterval(refreshAll, 3000);
     })();
+  
+    let activePackId = null, activePackData = null, packTargetFilter = 'all', audioPlaylist = [], audioIdx = -1;
+
+    function setPackTargetFilter(t) { packTargetFilter = t; renderPackFiles(); }
+
+    async function selectPack(packId) {
+      activePackId = packId;
+      const r = await fetch(`/api/packs/${encodeURIComponent(packId)}`);
+      if (!r.ok) return;
+      activePackData = await r.json();
+      audioPlaylist = (activePackData.files || []).filter(f => f.is_audio && (packTargetFilter === 'all' || f.target === packTargetFilter));
+      renderPackCards();
+      renderPackFiles();
+      document.getElementById('pack_inspector').textContent = JSON.stringify(activePackData.manifest || {}, null, 2) || 'Kein pack_manifest.json vorhanden.';
+    }
+
+    function renderPackCards() {
+      const ex = window.__latestExports || [];
+      document.getElementById('pack_cards').innerHTML = ex.map(e => `
+        <div class="pack-card ${e.pack_id === activePackId ? 'active' : ''}" onclick="selectPack('${e.pack_id}')">
+          <div class="pack-title">${e.pack_id}</div>
+          <div class="pack-meta">${e.wav_count} WAVs · manifest: ${e.has_manifest ? 'yes' : 'no'}</div>
+        </div>
+      `).join('');
+    }
+
+    function renderPackFiles() {
+      if (!activePackData) return;
+      const filtered = (activePackData.files || []).filter(f => packTargetFilter === 'all' || f.target === packTargetFilter);
+      audioPlaylist = filtered.filter(f => f.is_audio);
+      document.getElementById('pack_files').innerHTML = filtered.map((f, idx) => {
+        const url = `/api/packs/${encodeURIComponent(activePackId)}/file?path=${encodeURIComponent(f.rel_path)}`;
+        const isPlaying = audioIdx >= 0 && audioPlaylist[audioIdx] && audioPlaylist[audioIdx].rel_path === f.rel_path;
+        const btn = f.is_audio
+          ? `<button onclick="playPackTrack(${audioPlaylist.findIndex(x => x.rel_path === f.rel_path)})">Play</button>`
+          : `<button onclick="inspectPackFile('${url}')">View</button>`;
+        return `<tr class="sample-row ${isPlaying ? 'playing' : ''}"><td>${f.rel_path}</td><td>${f.target}</td><td>${f.size}</td><td>${btn}</td></tr>`;
+      }).join('');
+    }
+
+    function playPackTrack(idx) {
+      if (idx < 0 || idx >= audioPlaylist.length) return;
+      audioIdx = idx;
+      const track = audioPlaylist[idx];
+      const player = document.getElementById('pack_player');
+      player.loop = document.getElementById('pack_loop').checked;
+      player.src = `/api/packs/${encodeURIComponent(activePackId)}/file?path=${encodeURIComponent(track.rel_path)}`;
+      document.getElementById('now_playing').textContent = `${activePackId} / ${track.rel_path}`;
+      player.play().catch(() => {});
+      renderPackFiles();
+    }
+
+    function playOffset(delta) {
+      if (!audioPlaylist.length) return;
+      const next = (audioIdx + delta + audioPlaylist.length) % audioPlaylist.length;
+      playPackTrack(next);
+    }
+
+    async function inspectPackFile(url) {
+      document.getElementById('pack_inspector').textContent = await (await fetch(url)).text();
+    }
+    function loadPackManifest() {
+      if (activePackData) document.getElementById('pack_inspector').textContent = JSON.stringify(activePackData.manifest || {}, null, 2);
+    }
+    function loadPackTracklist() {
+      if (activePackData) document.getElementById('pack_inspector').textContent = activePackData.tracklist || '(keine TRACKLIST.csv)';
+    }
+    async function dedupActivePack() {
+      if (!activePackId) return;
+      document.getElementById('pack_inspector').textContent = JSON.stringify(await (await fetch(`/api/registry/dedup/${encodeURIComponent(activePackId)}`)).json(), null, 2);
+    }
+    async function syncActivePack() {
+      if (!activePackId) return;
+      const r = await fetch('/api/registry/sync', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({pack_id: activePackId}) });
+      document.getElementById('pack_inspector').textContent = JSON.stringify(await r.json(), null, 2);
+    }
+
+    document.getElementById('pack_loop').addEventListener('change', e => {
+      document.getElementById('pack_player').loop = e.target.checked;
+    });
+    document.getElementById('pack_player').addEventListener('ended', () => {
+      if (!document.getElementById('pack_loop').checked) playOffset(1);
+    });
+
   </script>
 </body>
 </html>
