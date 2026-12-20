@@ -70,22 +70,22 @@
 </head>
 <body>
   <header>
-    <div id="presetConfigBox" data-v="PRESET_CONFIG_SPLIT_V1" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:center;">
-        <div style="display:flex;gap:6px;align-items:center;min-width:0;">
+    <div id="presetConfigBox" data-v="PRESET_CONFIG_SPLIT_V2" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:center;width:100%;">
+        <div style="display:grid;grid-template-columns:64px minmax(0,1fr) auto auto auto;gap:6px;align-items:center;min-width:0;">
           <span style="font-size:11px;letter-spacing:0.05em;white-space:nowrap;">PRESET</span>
-          <select id="preset_select" style="flex:1;min-width:0;"></select>
+          <select id="preset_select" style="width:100%;min-width:0;"></select>
           <button type="button" class="load-btn" onclick="presetLoad()">Load</button>
           <button type="button" class="save-btn" onclick="presetSave()">Save</button>
           <button type="button" class="new-btn" onclick="presetNew()">New</button>
         </div>
-        <div style="display:flex;gap:6px;align-items:center;min-width:0;">
+        <div style="display:grid;grid-template-columns:64px minmax(0,1fr) auto auto auto;gap:6px;align-items:center;min-width:0;">
           <span style="font-size:11px;letter-spacing:0.05em;white-space:nowrap;">CONFIG</span>
-          <select id="configSelect" style="flex:1;min-width:0;"></select>
+          <select id="configSelect" style="width:100%;min-width:0;"></select>
           <button type="button" class="load-btn" onclick="configLoad()">Load</button>
           <button type="button" class="save-btn" onclick="configSave()">Save</button>
           <button type="button" class="new-btn" onclick="configNew()">New</button>
-          <span class="preset-status" id="preset_status" style="margin-left:auto;white-space:nowrap;">bereit</span>
         </div>
+      </div>
         <div id="brainAssistRow" data-v="BRAIN_ASSIST_ROW_V3" style="flex-basis:100%;width:100%;display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.12);">
           <span style="font-size:11px;letter-spacing:0.06em;opacity:0.85;">BRAIN</span>
           <select id="brainField" title="Brain Assist Feld">
@@ -96,6 +96,7 @@
           <button type="button" onclick="brainSuggest()">Brain: Optionen</button>
           <select id="brainPick" title="Brain Vorschlag übernehmen" onchange="brainApplyPick()" style="display:none;max-width:340px;"></select>
           <button type="button" onclick="brainPullPreset()">Brain: Set holen</button>
+          <span class="preset-status" id="preset_status" style="margin-left:auto;white-space:nowrap;">bereit</span>
         </div>
       </div>
       <div class="panel active two-col" style="padding:0">
@@ -864,6 +865,26 @@ async function configSave() {
 async function configNew() {
   if (typeof presetNew === 'function') await presetNew();
 }
+</script>
+
+
+<script>
+// CONFIG_SELECT_MIRROR_V1
+(function() {
+  const src = document.getElementById('preset_select');
+  const dst = document.getElementById('configSelect');
+  if (!src || !dst) return;
+  const mirror = () => {
+    if (!src.options.length) return;
+    const prev = dst.value;
+    dst.innerHTML = Array.from(src.options).map(o => `<option value="${o.value}">${o.textContent}</option>`).join('');
+    if (prev) dst.value = prev;
+  };
+  const obs = new MutationObserver(mirror);
+  obs.observe(src, { childList: true, subtree: true });
+  window.addEventListener('DOMContentLoaded', () => setTimeout(mirror, 300));
+  setTimeout(mirror, 600);
+})();
 </script>
 
 </body>
