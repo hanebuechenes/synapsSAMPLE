@@ -15,32 +15,46 @@ from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field
 
 APP_ROOT = Path(os.environ.get("SYNAPS_SAMPLE_WORK_DIR", "/opt/synapsSAMPLE"))
+CPP_CLI = Path(os.environ.get("SYNAPS_SAMPLE_CPP_CLI", str(APP_ROOT / "build" / "synapssample_cli")))
 CLI_BIN = Path(os.environ.get("SYNAPS_SAMPLE_CLI", "/usr/local/bin/synapsSAMPLE"))
 RAW_DIR = Path(os.environ.get("SYNAPS_SAMPLE_RAW_DIR", str(APP_ROOT / "01_raw")))
 PROC_DIR = Path(os.environ.get("SYNAPS_SAMPLE_PROC_DIR", str(APP_ROOT / "02_processed")))
 OUT_DIR = Path(os.environ.get("SYNAPS_SAMPLE_OUT_DIR", str(APP_ROOT / "04_exports")))
 STAGING_DIR = Path(os.environ.get("SYNAPS_SAMPLE_STAGING_DIR", str(APP_ROOT / "staging")))
+CONFIG_DIR = APP_ROOT / "config"
 DB_PATH = Path(os.environ.get("SYNAPS_SAMPLE_JOBS_DB", str(APP_ROOT / "data" / "web_jobs.sqlite")))
 DEDUP_SCRIPT = APP_ROOT / "tools" / "check_dedup_pg.py"
+SYNC_SCRIPT = APP_ROOT / "tools" / "sync_release_pg.py"
 
-for d in (RAW_DIR, PROC_DIR, OUT_DIR, STAGING_DIR, DB_PATH.parent):
+for d in (RAW_DIR, PROC_DIR, OUT_DIR, STAGING_DIR, CONFIG_DIR, DB_PATH.parent):
     d.mkdir(parents=True, exist_ok=True)
 
-app = FastAPI(title="SynapsLabs synapsSAMPLE Web Console", version="2.0.0")
+app = FastAPI(title="SynapsLabs synapsSAMPLE Web Console", version="3.0.0")
 _LOCK = threading.Lock()
 
 
-class JobRequest(BaseModel):
-    engine: str = Field(default="dub_chord")
-    profile: str = Field(default="sample_pack")
-    pack_name: str = Field(default="Wasser_Wasser")
-    prefix: str = Field(default="SL")
-    count: int = Field(default=8, ge=1, le=256)
-    bpm: int = Field(default=124, ge=40, le=240)
-    musical_key: str = Field(default="Fm")
-    seed: int | None = None
+class PipelineRequest(BaseModel):
+    action: str = Field(default="pipeline")  # run | post | export | resume | schema | summary | pipeline | build
+    run_id: str = Field(default="2026-12-20_gui-session_r01")
+    pack_id: str = Field(default="2026-12-20_gui-session_r01_p01")
+    job_config: str = Field(default="gui_job.json")
+    proc_config: str = Field(default="example_proc.json")
+    export_config: str = Field(default="gui_export.json")
+    raw_dir: str | None = None
+    proc_dir: str | None = None
+    run_target: str | None = None
+    abort_on_error: bool = False
     dedup_mode: str = Field(default="block", pattern="^(block|warn|off)$")
     ignore_pack: str | None = None
+
+
+class ConfigSaveRequest(BaseModel):
+    name: str
+    content: str
+
+
+class SyncReleaseRequest(BaseModel):
+    pack_id: str
 
 
 def _now_iso() -> str:
@@ -61,15 +75,9 @@ def _init_db() -> None:
                 id TEXT PRIMARY KEY,
                 created_at TEXT NOT NULL,
                 status TEXT NOT NULL,
-                engine TEXT NOT NULL,
-                profile TEXT NOT NULL,
-                pack_name TEXT NOT NULL,
-                prefix TEXT NOT NULL,
-                count INTEGER NOT NULL,
-                bpm INTEGER NOT NULL,
-                musical_key TEXT NOT NULL,
-                seed INTEGER,
-                dedup_mode TEXT NOT NULL,
+                action TEXT NOT NULL DEFAULT 'pipeline',
+                run_id TEXT NOT NULL DEFAULT '',
+                pack_id TEXT NOT NULL DEFAULT '',
                 command TEXT NOT NULL,
                 log_path TEXT NOT NULL,
                 exit_code INTEGER
@@ -82,74 +90,114 @@ def _init_db() -> None:
 _init_db()
 
 
-def _build_args(req: JobRequest, job_id: str) -> list[str]:
-    job_staging = STAGING_DIR / job_id
-    args = [
-        str(CLI_BIN),
-        "generate",
-        "--engine", req.engine,
-        "--profile", req.profile,
-        "--pack-name", req.pack_name,
-        "--prefix", req.prefix,
-        "--count", str(req.count),
-        "--staging-dir", str(job_staging),
-        "--out-dir", str(OUT_DIR),
-        "--dedup-mode", req.dedup_mode,
-        "--bpm", str(req.bpm),
-        "--key", req.musical_key,
+def _resolve_cfg(name: str) -> Path:
+    p = Path(name)
+    if p.is_absolute() and p.exists():
+        return p
+    cand = CONFIG_DIR / p.name
+    if cand.exists():
+        return cand
+    cand2 = APP_ROOT / name
+    return cand2
+
+
+def _build_commands(req: PipelineRequest) -> list[list[str]]:
+    cli = str(CPP_CLI if CPP_CLI.exists() else CLI_BIN)
+    job_cfg = str(_resolve_cfg(req.job_config))
+    proc_cfg = str(_resolve_cfg(req.proc_config))
+    exp_cfg = str(_resolve_cfg(req.export_config))
+    raw_run = req.raw_dir or str(RAW_DIR / req.run_id)
+    proc_run = req.proc_dir or str(PROC_DIR / req.pack_id)
+
+    if req.action == "build":
+        return [["cmake", "--build", str(APP_ROOT / "build"), "-j"]]
+    if req.action == "schema":
+        return [[cli, "schema"]]
+    if req.action == "summary":
+        return [[cli, "summary", req.run_target or proc_run]]
+    if req.action == "run":
+        return [[cli, "run", job_cfg]]
+    if req.action == "resume":
+        return [[cli, "resume", req.run_target or raw_run]]
+    if req.action == "post":
+        return [[cli, "post", raw_run, proc_cfg]]
+    if req.action == "export":
+        cmds = [[cli, "export", proc_run, exp_cfg]]
+        if req.dedup_mode != "off" and DEDUP_SCRIPT.exists():
+            dcmd = ["python3", str(DEDUP_SCRIPT), str(OUT_DIR / req.pack_id)]
+            if req.ignore_pack:
+                dcmd.extend(["--ignore-pack", req.ignore_pack])
+            cmds.append(dcmd)
+        return cmds
+
+    cmds = [
+        [cli, "run", job_cfg],
+        [cli, "post", raw_run, proc_cfg],
+        [cli, "export", proc_run, exp_cfg],
     ]
-    if req.seed is not None:
-        args.extend(["--seed", str(req.seed)])
-    if req.ignore_pack:
-        args.extend(["--ignore-pack", req.ignore_pack])
-    return args
+    if req.dedup_mode != "off" and DEDUP_SCRIPT.exists():
+        dcmd = ["python3", str(DEDUP_SCRIPT), str(OUT_DIR / req.pack_id)]
+        if req.ignore_pack:
+            dcmd.extend(["--ignore-pack", req.ignore_pack])
+        cmds.append(dcmd)
+    return cmds
 
 
-def _run_job_worker(job_id: str, args: list[str], log_path: Path) -> None:
+def _run_worker(job_id: str, cmds: list[list[str]], log_path: Path, abort_on_error: bool) -> None:
     log_path.parent.mkdir(parents=True, exist_ok=True)
     with _LOCK:
         with _db() as conn:
             conn.execute("UPDATE jobs SET status = ? WHERE id = ?", ("running", job_id))
             conn.commit()
 
-    rc = 1
+    rc = 0
     try:
         with log_path.open("w", encoding="utf-8") as lf:
-            lf.write(f"[{_now_iso()}] START {' '.join(args)}\n")
-            lf.flush()
-            proc = subprocess.Popen(
-                args,
-                cwd=str(APP_ROOT),
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                text=True,
-                bufsize=1,
-            )
-            assert proc.stdout is not None
-            for line in proc.stdout:
-                lf.write(line)
+            for idx, args in enumerate(cmds, 1):
+                lf.write(f"[{_now_iso()}] STEP {idx}/{len(cmds)}: {' '.join(args)}\n")
                 lf.flush()
-            rc = proc.wait()
-            lf.write(f"\n[{_now_iso()}] EXIT {rc}\n")
+                proc = subprocess.Popen(
+                    args,
+                    cwd=str(APP_ROOT),
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                    bufsize=1,
+                )
+                assert proc.stdout is not None
+                for line in proc.stdout:
+                    lf.write(line)
+                    lf.flush()
+                step_rc = proc.wait()
+                lf.write(f"[{_now_iso()}] STEP {idx} EXIT {step_rc}\n")
+                if step_rc != 0:
+                    rc = step_rc
+                    if abort_on_error or len(cmds) == 1:
+                        break
     except Exception as exc:
+        lf_err = f"\n[{_now_iso()}] ERROR {exc}\n"
         with log_path.open("a", encoding="utf-8") as lf:
-            lf.write(f"\n[{_now_iso()}] ERROR {exc}\n")
+            lf.write(lf_err)
         rc = 1
 
     status = "completed" if rc == 0 else "failed"
     with _LOCK:
         with _db() as conn:
-            conn.execute(
-                "UPDATE jobs SET status = ?, exit_code = ? WHERE id = ?",
-                (status, rc, job_id),
-            )
+            conn.execute("UPDATE jobs SET status = ?, exit_code = ? WHERE id = ?", (status, rc, job_id))
             conn.commit()
+
+
+def _safe_resolve_under(base: Path, rel: str) -> Path:
+    base_res = base.resolve()
+    target = (base_res / rel.lstrip("/")).resolve()
+    if target != base_res and base_res not in target.parents:
+        raise HTTPException(status_code=400, detail="Invalid path")
+    return target
 
 
 @app.get("/", response_class=HTMLResponse)
 def index() -> HTMLResponse:
-    html_file = Path(__file__).with_name("index.html")
-    return HTMLResponse(html_file.read_text(encoding="utf-8"))
+    return HTMLResponse(Path(__file__).with_name("index.html").read_text(encoding="utf-8"))
 
 
 @app.get("/api/health")
@@ -157,37 +205,37 @@ def health() -> dict[str, Any]:
     return {
         "ok": True,
         "work_dir": str(APP_ROOT),
-        "cli_bin": str(CLI_BIN),
-        "cli_exists": CLI_BIN.exists(),
+        "cpp_cli": str(CPP_CLI),
+        "cpp_cli_exists": CPP_CLI.exists(),
+        "raw_dir": str(RAW_DIR),
+        "proc_dir": str(PROC_DIR),
         "out_dir": str(OUT_DIR),
-        "staging_dir": str(STAGING_DIR),
         "db_path": str(DB_PATH),
     }
 
 
+@app.get("/api/schema")
+def get_schema() -> dict[str, Any]:
+    if not CPP_CLI.exists():
+        raise HTTPException(status_code=500, detail="synapssample_cli missing")
+    res = subprocess.run([str(CPP_CLI), "schema"], cwd=str(APP_ROOT), capture_output=True, text=True, timeout=15)
+    if res.returncode != 0:
+        raise HTTPException(status_code=500, detail=res.stderr or res.stdout)
+    return json.loads(res.stdout)
+
+
 @app.post("/api/preview-command")
-def preview_command(req: JobRequest) -> dict[str, Any]:
-    args = _build_args(req, "preview")
-    return {"command": " ".join(args), "args": args}
+def preview_command(req: PipelineRequest) -> dict[str, Any]:
+    cmds = _build_commands(req)
+    joined = " && ".join(" ".join(c) for c in cmds)
+    return {"command": joined, "commands": cmds}
 
 
 @app.get("/api/jobs")
 def list_jobs(limit: int = 50) -> list[dict[str, Any]]:
     with _db() as conn:
-        rows = conn.execute(
-            "SELECT * FROM jobs ORDER BY created_at DESC LIMIT ?",
-            (max(1, min(limit, 200)),),
-        ).fetchall()
+        rows = conn.execute("SELECT * FROM jobs ORDER BY created_at DESC LIMIT ?", (max(1, min(limit, 200)),)).fetchall()
     return [dict(r) for r in rows]
-
-
-@app.get("/api/jobs/{job_id}")
-def get_job(job_id: str) -> dict[str, Any]:
-    with _db() as conn:
-        row = conn.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
-    if not row:
-        raise HTTPException(status_code=404, detail="Job not found")
-    return dict(row)
 
 
 @app.get("/api/jobs/{job_id}/log")
@@ -196,112 +244,130 @@ def get_job_log(job_id: str) -> dict[str, Any]:
         row = conn.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
     if not row:
         raise HTTPException(status_code=404, detail="Job not found")
-    log_path = Path(row["log_path"])
-    content = log_path.read_text(encoding="utf-8", errors="replace") if log_path.exists() else ""
-    return {"id": job_id, "status": row["status"], "exit_code": row["exit_code"], "log": content}
+    lp = Path(row["log_path"])
+    return {
+        "id": job_id,
+        "status": row["status"],
+        "exit_code": row["exit_code"],
+        "log": lp.read_text(encoding="utf-8", errors="replace") if lp.exists() else "",
+    }
 
 
 @app.post("/api/jobs")
-def create_job(req: JobRequest) -> dict[str, Any]:
+def create_job(req: PipelineRequest) -> dict[str, Any]:
     job_id = uuid.uuid4().hex[:12]
-    args = _build_args(req, job_id)
+    cmds = _build_commands(req)
     log_path = STAGING_DIR / f"{job_id}.log"
-    created_at = _now_iso()
-
     record = {
         "id": job_id,
-        "created_at": created_at,
+        "created_at": _now_iso(),
         "status": "queued",
-        "engine": req.engine,
-        "profile": req.profile,
-        "pack_name": req.pack_name,
-        "prefix": req.prefix,
-        "count": req.count,
-        "bpm": req.bpm,
-        "musical_key": req.musical_key,
-        "seed": req.seed,
-        "dedup_mode": req.dedup_mode,
-        "command": " ".join(args),
+        "action": req.action,
+        "run_id": req.run_id,
+        "pack_id": req.pack_id,
+        "command": " && ".join(" ".join(c) for c in cmds),
         "log_path": str(log_path),
         "exit_code": None,
     }
-
     with _LOCK:
         with _db() as conn:
             conn.execute(
                 """
-                INSERT INTO jobs (
-                    id, created_at, status, engine, profile, pack_name, prefix,
-                    count, bpm, musical_key, seed, dedup_mode, command, log_path, exit_code
-                ) VALUES (
-                    :id, :created_at, :status, :engine, :profile, :pack_name, :prefix,
-                    :count, :bpm, :musical_key, :seed, :dedup_mode, :command, :log_path, :exit_code
-                )
+                INSERT INTO jobs (id, created_at, status, action, run_id, pack_id, command, log_path, exit_code)
+                VALUES (:id, :created_at, :status, :action, :run_id, :pack_id, :command, :log_path, :exit_code)
                 """,
                 record,
             )
             conn.commit()
-
-    t = threading.Thread(target=_run_job_worker, args=(job_id, args, log_path), daemon=True)
-    t.start()
+    threading.Thread(target=_run_worker, args=(job_id, cmds, log_path, req.abort_on_error), daemon=True).start()
     return record
+
+
+@app.get("/api/configs")
+def list_configs() -> list[str]:
+    return sorted(p.name for p in CONFIG_DIR.glob("*.json"))
+
+
+@app.get("/api/configs/{name}")
+def read_config(name: str) -> dict[str, Any]:
+    target = CONFIG_DIR / Path(name).name
+    if not target.is_file():
+        raise HTTPException(status_code=404, detail="Config not found")
+    return {"name": target.name, "content": target.read_text(encoding="utf-8")}
+
+
+@app.put("/api/configs/{name}")
+def write_config(name: str, req: ConfigSaveRequest) -> dict[str, Any]:
+    safe = Path(name).name
+    if not safe.endswith(".json"):
+        raise HTTPException(status_code=400, detail="Only .json allowed")
+    try:
+        json.loads(req.content)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid JSON: {exc}")
+    (CONFIG_DIR / safe).write_text(req.content, encoding="utf-8")
+    return {"ok": True, "name": safe}
+
+
+@app.get("/api/library/{stage}")
+def list_library(stage: str) -> list[dict[str, Any]]:
+    roots = {"raw": RAW_DIR, "processed": PROC_DIR, "exports": OUT_DIR}
+    if stage not in roots:
+        raise HTTPException(status_code=400, detail="Unknown stage")
+    base = roots[stage]
+    if not base.exists():
+        return []
+    return [
+        {"stage": stage, "rel_path": str(f.relative_to(base)), "size": f.stat().st_size, "ext": f.suffix.lower()}
+        for f in sorted(base.rglob("*")) if f.is_file()
+    ][:500]
+
+
+@app.get("/api/library/{stage}/file")
+def stream_library_file(stage: str, path: str) -> FileResponse:
+    roots = {"raw": RAW_DIR, "processed": PROC_DIR, "exports": OUT_DIR}
+    if stage not in roots:
+        raise HTTPException(status_code=400, detail="Unknown stage")
+    target = _safe_resolve_under(roots[stage], path)
+    if not target.is_file():
+        raise HTTPException(status_code=404, detail="File not found")
+    media = "audio/wav" if target.suffix.lower() == ".wav" else "text/plain; charset=utf-8"
+    if target.suffix.lower() == ".json":
+        media = "application/json"
+    return FileResponse(str(target), media_type=media)
 
 
 @app.get("/api/exports")
 def list_exports() -> list[dict[str, Any]]:
     if not OUT_DIR.exists():
         return []
-    packs: list[dict[str, Any]] = []
+    packs = []
     for p in sorted(OUT_DIR.iterdir(), key=lambda x: x.stat().st_mtime, reverse=True):
         if not p.is_dir():
             continue
-        manifest_path = p / "pack_manifest.json"
-        manifest: dict[str, Any] = {}
-        if manifest_path.exists():
-            try:
-                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-            except Exception:
-                manifest = {}
         wav_count = sum(1 for f in p.rglob("*") if f.is_file() and f.suffix.lower() == ".wav")
-        packs.append(
-            {
-                "pack_id": p.name,
-                "path": str(p),
-                "wav_count": wav_count,
-                "exported_count": manifest.get("exported_count", wav_count),
-                "created_at_utc": manifest.get("created_at_utc"),
-                "has_tracklist": (p / "TRACKLIST.csv").exists(),
-            }
-        )
+        packs.append({"pack_id": p.name, "wav_count": wav_count, "has_manifest": (p / "pack_manifest.json").exists()})
     return packs
-
-
-@app.get("/api/exports/{pack_id}/manifest")
-def export_manifest(pack_id: str) -> FileResponse:
-    safe_name = Path(pack_id).name
-    target = OUT_DIR / safe_name / "pack_manifest.json"
-    if not target.is_file():
-        raise HTTPException(status_code=404, detail="Manifest not found")
-    return FileResponse(str(target), media_type="application/json")
 
 
 @app.get("/api/registry/dedup/{pack_id}")
 def check_dedup(pack_id: str) -> dict[str, Any]:
-    safe_name = Path(pack_id).name
-    pack_dir = OUT_DIR / safe_name
+    pack_dir = OUT_DIR / Path(pack_id).name
     if not pack_dir.is_dir():
         raise HTTPException(status_code=404, detail="Pack directory not found")
-    if not DEDUP_SCRIPT.is_file():
-        raise HTTPException(status_code=500, detail="check_dedup_pg.py missing")
-    res = subprocess.run(
-        ["python3", str(DEDUP_SCRIPT), str(pack_dir), "--ignore-pack", safe_name],
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
+    res = subprocess.run(["python3", str(DEDUP_SCRIPT), str(pack_dir), "--ignore-pack", pack_dir.name], capture_output=True, text=True, timeout=30)
     try:
         payload = json.loads(res.stdout or "{}")
     except Exception:
         payload = {"raw_stdout": res.stdout, "stderr": res.stderr}
     payload["returncode"] = res.returncode
     return payload
+
+
+@app.post("/api/registry/sync")
+def sync_release(req: SyncReleaseRequest) -> dict[str, Any]:
+    pack_dir = OUT_DIR / Path(req.pack_id).name
+    if not pack_dir.is_dir():
+        raise HTTPException(status_code=404, detail="Pack directory not found")
+    res = subprocess.run(["python3", str(SYNC_SCRIPT), str(pack_dir)], capture_output=True, text=True, timeout=60)
+    return {"ok": res.returncode == 0, "returncode": res.returncode, "stdout": res.stdout, "stderr": res.stderr}

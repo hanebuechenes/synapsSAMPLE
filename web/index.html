@@ -3,199 +3,287 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>SynapsLabs // synapsSAMPLE Console</title>
+  <title>SynapsLabs // synapsSAMPLE Console v3</title>
   <style>
     :root {
-      --bg: #070b14;
-      --panel: #0d1526;
-      --panel-2: #121c33;
-      --line: #23355c;
-      --text: #e6eefc;
-      --muted: #8fa3c7;
-      --accent: #ff2a85;
-      --accent-2: #38bdf8;
-      --warn: #fff3a1;
-      --danger: #ff3b5c;
-      --ok: #34d399;
+      --bg: #070b14; --panel: #0d1526; --panel-2: #121c33; --line: #23355c;
+      --text: #e6eefc; --muted: #8fa3c7; --accent: #ff2a85; --accent-2: #38bdf8;
+      --warn: #fff3a1; --danger: #ff3b5c; --ok: #34d399;
     }
     * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      background: radial-gradient(circle at 15% 0%, #161032 0%, var(--bg) 55%);
-      color: var(--text);
-      min-height: 100vh;
-    }
-    header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 14px 20px;
-      border-bottom: 1px solid var(--line);
-      background: rgba(7, 11, 20, 0.92);
-      position: sticky;
-      top: 0;
-      z-index: 10;
-    }
-    .brand { font-weight: 700; letter-spacing: 0.08em; color: var(--warn); }
+    body { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; background: radial-gradient(circle at 15% 0%, #161032 0%, var(--bg) 55%); color: var(--text); }
+    header { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 18px; border-bottom: 1px solid var(--line); background: rgba(7,11,20,.95); position: sticky; top: 0; z-index: 10; flex-wrap: wrap; }
+    .brand { font-weight: 700; color: var(--warn); letter-spacing: .08em; }
     .brand span { color: var(--accent); }
-    .meta { font-size: 12px; color: var(--muted); }
-    main {
-      max-width: 1280px;
-      margin: 0 auto;
-      padding: 18px;
-      display: grid;
-      grid-template-columns: 1.05fr 1fr;
-      gap: 16px;
-    }
-    @media (max-width: 980px) { main { grid-template-columns: 1fr; } }
-    .card {
-      background: var(--panel);
-      border: 1px solid var(--line);
-      border-radius: 8px;
-      padding: 16px;
-    }
-    h2 {
-      margin: 0 0 12px;
-      font-size: 13px;
-      text-transform: uppercase;
-      letter-spacing: 0.09em;
-      color: var(--accent-2);
-    }
-    .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
-    label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); }
-    input, select {
-      background: var(--panel-2);
-      color: var(--text);
-      border: 1px solid var(--line);
-      border-radius: 5px;
-      padding: 8px 10px;
-      font-family: inherit;
-    }
-    .actions { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
-    button {
-      border: 1px solid var(--line);
-      border-radius: 5px;
-      padding: 9px 14px;
-      font-family: inherit;
-      font-weight: 600;
-      cursor: pointer;
-      color: var(--text);
-      background: var(--panel-2);
-    }
-    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-    button.ghost:hover { border-color: var(--accent-2); }
-    pre {
-      margin: 10px 0 0;
-      padding: 12px;
-      border-radius: 6px;
-      background: #050811;
-      border: 1px solid var(--line);
-      color: var(--warn);
-      font-size: 12px;
-      overflow: auto;
-      max-height: 280px;
-      white-space: pre-wrap;
-      word-break: break-word;
-    }
-    table { width: 100%; border-collapse: collapse; font-size: 12px; }
-    th, td { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: left; }
-    th { color: var(--muted); font-weight: 600; }
-    .badge { padding: 2px 7px; border-radius: 4px; font-size: 11px; }
-    .completed { background: rgba(52, 211, 153, 0.16); color: var(--ok); }
-    .running, .queued { background: rgba(56, 189, 248, 0.18); color: var(--accent-2); }
-    .failed { background: rgba(255, 59, 92, 0.2); color: var(--danger); }
-    .full { grid-column: 1 / -1; }
+    .tabs, .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    button { border: 1px solid var(--line); border-radius: 5px; padding: 7px 11px; font-family: inherit; font-size: 12px; font-weight: 600; cursor: pointer; color: var(--text); background: var(--panel-2); }
+    button.active, button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.mag { background: #500724; border-color: var(--accent); }
+    main { max-width: 1400px; margin: 0 auto; padding: 14px; display: grid; gap: 12px; }
+    .panel { display: none; gap: 12px; }
+    .panel.active { display: grid; }
+    .two-col { grid-template-columns: 1.25fr 0.95fr; }
+    @media (max-width: 1020px) { .two-col { grid-template-columns: 1fr; } }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+    h2 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--accent-2); }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    @media (max-width: 720px) { .grid { grid-template-columns: 1fr 1fr; } }
+    label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--muted); }
+    input, select, textarea { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 6px 8px; font-family: inherit; font-size: 12px; }
+    textarea { min-height: 300px; width: 100%; }
+    .checks { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-top: 8px; font-size: 12px; }
+    .kb { display: grid; grid-template-columns: repeat(24, 1fr); gap: 2px; margin-top: 6px; }
+    .key { height: 26px; font-size: 9px; padding: 0; border-radius: 3px; }
+    .key.sel { background: var(--accent); color: #fff; border-color: var(--warn); }
+    pre { margin: 8px 0 0; padding: 10px; border-radius: 6px; background: #050811; border: 1px solid var(--line); color: var(--warn); font-size: 11px; overflow: auto; max-height: 320px; white-space: pre-wrap; word-break: break-word; }
+    table { width: 100%; border-collapse: collapse; font-size: 11px; }
+    th, td { padding: 5px; border-bottom: 1px solid var(--line); text-align: left; }
+    .badge { padding: 2px 6px; border-radius: 4px; font-size: 10px; }
+    .completed { background: rgba(52,211,153,.16); color: var(--ok); }
+    .running, .queued { background: rgba(56,189,248,.18); color: var(--accent-2); }
+    .failed { background: rgba(255,59,92,.2); color: var(--danger); }
   </style>
 </head>
 <body>
   <header>
-    <div class="brand">SYNAPSLABS <span>//</span> synapsSAMPLE</div>
-    <div class="meta" id="health">loading...</div>
+    <div class="brand">SYNAPSLABS <span>//</span> synapsSAMPLE v3</div>
+    <div class="tabs">
+      <button class="tab active" data-tab="pipeline">Pipeline &amp; DSP</button>
+      <button class="tab" data-tab="library">Raw / Proc / Exports</button>
+      <button class="tab" data-tab="configs">Job &amp; Export JSON</button>
+      <button class="tab" data-tab="registry">Registry &amp; CLI</button>
+    </div>
   </header>
   <main>
-    <section class="card">
-      <h2>Job-Konfiguration</h2>
-      <div class="grid">
-        <label>Engine <input id="engine" value="dub_chord" /></label>
-        <label>Profile <input id="profile" value="sample_pack" /></label>
-        <label>Pack Name <input id="pack_name" value="Wasser_Wasser" /></label>
-        <label>Prefix <input id="prefix" value="SL" /></label>
-        <label>Count <input id="count" type="number" value="8" min="1" max="256" /></label>
-        <label>BPM <input id="bpm" type="number" value="124" min="40" max="240" /></label>
-        <label>Key <input id="musical_key" value="Fm" /></label>
-        <label>Seed <input id="seed" type="number" placeholder="optional" /></label>
-        <label>Dedup Mode
-          <select id="dedup_mode">
-            <option value="block" selected>block</option>
-            <option value="warn">warn</option>
-            <option value="off">off</option>
-          </select>
-        </label>
-        <label>Ignore Pack <input id="ignore_pack" placeholder="optional" /></label>
+    <section id="tab-pipeline" class="panel active two-col">
+      <div class="card">
+        <h2>Run, Voice, DSP Chain, Sweep &amp; Export Targets</h2>
+        <div class="grid">
+          <label>Run ID <input id="run_id" value="2026-12-20_gui-session_r01" /></label>
+          <label>Pack ID <input id="pack_id" value="2026-12-20_gui-session_r01_p01" /></label>
+          <label>Source Mode
+            <select id="source_mode">
+              <option value="dsp" selected>Intern (synapsDSP)</option>
+              <option value="hardware">Extern (Hardware Capture)</option>
+            </select>
+          </label>
+          <label>Seed <input id="seed" type="number" value="4201" /></label>
+          <label>Seed Mode
+            <select id="seed_mode"><option value="per_step" selected>per_step</option><option value="fixed">fixed</option></select>
+          </label>
+          <label>Item Count <input id="item_count" type="number" value="6" /></label>
+          <label>DSP Module <input id="dsp_module" value="dub_chord" /></label>
+          <label>DSP Preset <input id="dsp_preset" value="05_regennasser_pflaster_dub" /></label>
+          <label>Note <input id="note" type="number" value="36" /></label>
+          <label>Velocity <input id="velocity" type="number" value="115" /></label>
+          <label>Duration (s) <input id="duration_sec" type="number" step="0.05" value="0.35" /></label>
+          <label>Start Hz <input id="start_freq_hz" type="number" value="110" /></label>
+          <label>End Hz <input id="end_freq_hz" type="number" value="45" /></label>
+          <label>Gain <input id="gain" type="number" step="0.01" value="0.72" /></label>
+          <label>Sample Rate <input id="sample_rate" type="number" value="48000" /></label>
+          <label>Bit Depth <input id="bit_depth" type="number" value="24" /></label>
+          <label>Channels <input id="channels" type="number" value="2" /></label>
+          <label>Block Size <input id="block_size" type="number" value="256" /></label>
+          <label>Key Range <input id="key_range" value="C1..C4" /></label>
+          <label>Root Note <input id="root_note" value="C2" /></label>
+          <label>MPC Max Name Len <input id="mpc_max_name_len" type="number" value="48" /></label>
+          <label>Sweep Target <input id="sweep_target" value="voice_params.start_freq_hz" /></label>
+          <label style="grid-column:span 2">Sweep Values <input id="sweep_values" value="36,40,43,48,55,60" /></label>
+          <label>Dedup Mode <select id="dedup_mode"><option value="block">block</option><option value="warn">warn</option><option value="off">off</option></select></label>
+          <label>Ignore Pack <input id="ignore_pack" placeholder="optional" /></label>
+          <label>Job JSON <input id="job_config" value="gui_job.json" /></label>
+          <label>Proc JSON <input id="proc_config" value="example_proc.json" /></label>
+          <label>Export JSON <input id="export_config" value="gui_export.json" /></label>
+        </div>
+
+        <div class="checks">
+          <label style="flex-direction:row;align-items:center;gap:4px"><input type="checkbox" id="target_mpc" checked /> MPC X</label>
+          <label style="flex-direction:row;align-items:center;gap:4px"><input type="checkbox" id="target_ableton" checked /> Ableton Live</label>
+          <label style="flex-direction:row;align-items:center;gap:4px"><input type="checkbox" id="include_warn" checked /> Include Warn</label>
+          <label style="flex-direction:row;align-items:center;gap:4px"><input type="checkbox" id="abort_on_error" /> Abort on Error</label>
+          <label style="flex-direction:row;align-items:center;gap:4px"><input type="checkbox" id="sweep_enabled" checked /> Sweep aktiv</label>
+        </div>
+
+        <h2 style="margin-top:12px">Keyboard (MIDI 36..59 -> Sweep / Range)</h2>
+        <div class="kb" id="kb"></div>
+        <div class="actions">
+          <button onclick="clearKeys()">Alle loeschen</button>
+          <button onclick="keysToSweep()">Auswahl -&gt; Sweep Values</button>
+          <button onclick="bumpRunId()">Neue Run-ID</button>
+          <button onclick="applyFormToConfigs()">In JSON übernehmen &amp; speichern</button>
+        </div>
+
+        <div class="actions" style="margin-top:12px">
+          <button onclick="runAction('run')">CLI: run</button>
+          <button onclick="runAction('post')">CLI: post</button>
+          <button onclick="runAction('export')">CLI: export</button>
+          <button onclick="runAction('resume')">CLI: resume</button>
+          <button class="mag primary" onclick="runAction('pipeline')">Pipeline: run -&gt; post -&gt; export</button>
+          <button onclick="previewCmd()">Preview</button>
+        </div>
+        <pre id="preview">Bereit.</pre>
       </div>
-      <div class="actions">
-        <button class="ghost" onclick="previewCmd()">Preview Command</button>
-        <button class="primary" onclick="startJob()">Start Job</button>
+
+      <div class="card">
+        <h2>Jobs &amp; Live-Log</h2>
+        <table>
+          <thead><tr><th>ID</th><th>Action</th><th>Status</th><th>RC</th><th>Log</th></tr></thead>
+          <tbody id="jobs"></tbody>
+        </table>
+        <pre id="log">Wähle einen Job aus.</pre>
       </div>
-      <pre id="preview">Noch kein Preview erzeugt.</pre>
     </section>
 
-    <section class="card">
-      <h2>Exports (/opt/synapsSAMPLE/04_exports)</h2>
-      <table>
-        <thead><tr><th>Pack</th><th>WAVs</th><th>Manifest</th><th>Dedup</th></tr></thead>
-        <tbody id="exports"></tbody>
-      </table>
-      <pre id="manifest">Manifest-Vorschau...</pre>
+    <section id="tab-library" class="panel two-col">
+      <div class="card">
+        <h2>Library Browser</h2>
+        <div class="actions" style="margin-top:0;margin-bottom:8px">
+          <button onclick="loadStage('raw')">01_raw</button>
+          <button onclick="loadStage('processed')">02_processed</button>
+          <button onclick="loadStage('exports')">04_exports</button>
+        </div>
+        <table><thead><tr><th>Datei</th><th>Bytes</th><th>Aktion</th></tr></thead><tbody id="files"></tbody></table>
+      </div>
+      <div class="card">
+        <h2>Audio-Preview &amp; Manifest</h2>
+        <audio id="player" controls style="width:100%"></audio>
+        <pre id="file_preview">Keine Datei geladen.</pre>
+      </div>
     </section>
 
-    <section class="card full">
-      <h2>Jobs &amp; Live-Log</h2>
-      <table>
-        <thead><tr><th>ID</th><th>Status</th><th>Engine</th><th>Pack</th><th>RC</th><th>Log</th></tr></thead>
-        <tbody id="jobs"></tbody>
-      </table>
-      <pre id="log">Wähle einen Job aus, um das Log anzuzeigen.</pre>
+    <section id="tab-configs" class="panel">
+      <div class="card">
+        <h2>Config-Editor (/opt/synapsSAMPLE/config)</h2>
+        <div class="actions" id="cfg_buttons" style="margin-top:0;margin-bottom:8px"></div>
+        <textarea id="cfg_editor"></textarea>
+        <div class="actions">
+          <button class="primary" onclick="saveConfig()">JSON speichern</button>
+          <button onclick="openConfig('gui_job.json')">Job laden</button>
+        </div>
+        <pre id="cfg_status">Bereit.</pre>
+      </div>
+    </section>
+
+    <section id="tab-registry" class="panel two-col">
+      <div class="card">
+        <h2>Exports &amp; PostgreSQL Registry</h2>
+        <table><thead><tr><th>Pack</th><th>WAVs</th><th>Dedup</th><th>Sync</th></tr></thead><tbody id="exports"></tbody></table>
+      </div>
+      <div class="card">
+        <h2>CLI: schema / summary / build</h2>
+        <div class="actions" style="margin-top:0">
+          <button onclick="runAction('schema')">schema</button>
+          <button onclick="runAction('summary')">summary</button>
+          <button onclick="runAction('build')">cmake --build</button>
+        </div>
+        <pre id="reg_out">Bereit.</pre>
+      </div>
     </section>
   </main>
 
   <script>
-    let activeJobId = null;
+    let activeJobId = null, activeConfig = "gui_job.json";
+    const selectedKeys = new Set([36,40,43,48,55]);
 
-    function payload() {
-      const seedVal = document.getElementById('seed').value.trim();
-      const ignVal = document.getElementById('ignore_pack').value.trim();
+    document.querySelectorAll('.tab').forEach(btn => btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+    }));
+
+    function renderKb() {
+      const el = document.getElementById('kb');
+      el.innerHTML = '';
+      for (let m = 36; m < 60; m++) {
+        const b = document.createElement('button');
+        b.className = 'key' + (selectedKeys.has(m) ? ' sel' : '');
+        b.textContent = m;
+        b.onclick = () => { selectedKeys.has(m) ? selectedKeys.delete(m) : selectedKeys.add(m); renderKb(); };
+        el.appendChild(b);
+      }
+    }
+    function clearKeys() { selectedKeys.clear(); renderKb(); }
+    function keysToSweep() { document.getElementById('sweep_values').value = [...selectedKeys].sort((a,b)=>a-b).join(','); }
+    function bumpRunId() {
+      const d = new Date().toISOString().slice(0,10);
+      const r = 'r' + String(Math.floor(Math.random()*90+10));
+      document.getElementById('run_id').value = `${d}_gui-session_${r}`;
+      document.getElementById('pack_id').value = `${d}_gui-session_${r}_p01`;
+    }
+
+    function reqPayload(action='pipeline') {
+      const ign = document.getElementById('ignore_pack').value.trim();
       return {
-        engine: document.getElementById('engine').value.trim(),
-        profile: document.getElementById('profile').value.trim(),
-        pack_name: document.getElementById('pack_name').value.trim(),
-        prefix: document.getElementById('prefix').value.trim(),
-        count: Number(document.getElementById('count').value || 8),
-        bpm: Number(document.getElementById('bpm').value || 124),
-        musical_key: document.getElementById('musical_key').value.trim(),
-        seed: seedVal === '' ? null : Number(seedVal),
+        action,
+        run_id: document.getElementById('run_id').value.trim(),
+        pack_id: document.getElementById('pack_id').value.trim(),
+        job_config: document.getElementById('job_config').value.trim(),
+        proc_config: document.getElementById('proc_config').value.trim(),
+        export_config: document.getElementById('export_config').value.trim(),
+        abort_on_error: document.getElementById('abort_on_error').checked,
         dedup_mode: document.getElementById('dedup_mode').value,
-        ignore_pack: ignVal === '' ? null : ignVal,
+        ignore_pack: ign || null,
       };
     }
 
-    async function previewCmd() {
-      const r = await fetch('/api/preview-command', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify(payload()),
-      });
-      const d = await r.json();
-      document.getElementById('preview').textContent = d.command;
+    async function applyFormToConfigs() {
+      const jobRes = await fetch('/api/configs/gui_job.json');
+      if (jobRes.ok) {
+        const job = JSON.parse((await jobRes.json()).content);
+        job.run_id = document.getElementById('run_id').value.trim();
+        job.seed = Number(document.getElementById('seed').value || 4201);
+        job.seed_mode = document.getElementById('seed_mode').value;
+        job.item_count = Number(document.getElementById('item_count').value || 6);
+        job.abort_on_error = document.getElementById('abort_on_error').checked;
+        job.key_range = document.getElementById('key_range').value.trim();
+        job.root_note = document.getElementById('root_note').value.trim();
+        job.audio = {
+          sample_rate: Number(document.getElementById('sample_rate').value || 48000),
+          bit_depth: Number(document.getElementById('bit_depth').value || 24),
+          channels: Number(document.getElementById('channels').value || 2),
+          block_size: Number(document.getElementById('block_size').value || 256),
+        };
+        job.voice_params = job.voice_params || {};
+        job.voice_params.module = document.getElementById('dsp_module').value.trim();
+        job.voice_params.preset = document.getElementById('dsp_preset').value.trim();
+        job.voice_params.note = Number(document.getElementById('note').value || 36);
+        job.voice_params.velocity = Number(document.getElementById('velocity').value || 115);
+        job.voice_params.duration_sec = Number(document.getElementById('duration_sec').value || 0.35);
+        job.voice_params.start_freq_hz = Number(document.getElementById('start_freq_hz').value || 110);
+        job.voice_params.end_freq_hz = Number(document.getElementById('end_freq_hz').value || 45);
+        job.voice_params.gain = Number(document.getElementById('gain').value || 0.72);
+        job.sweep = {
+          target: document.getElementById('sweep_target').value.trim(),
+          values: document.getElementById('sweep_values').value.split(',').map(s=>Number(s.trim())).filter(n=>!Number.isNaN(n)),
+        };
+        await fetch('/api/configs/gui_job.json', { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name:'gui_job.json', content: JSON.stringify(job, null, 2)}) });
+      }
+      const expRes = await fetch('/api/configs/gui_export.json');
+      if (expRes.ok) {
+        const exp = JSON.parse((await expRes.json()).content);
+        exp.pack_id = document.getElementById('pack_id').value.trim();
+        exp.key_range = document.getElementById('key_range').value.trim();
+        exp.root_note = document.getElementById('root_note').value.trim();
+        exp.mpc_max_name_len = Number(document.getElementById('mpc_max_name_len').value || 48);
+        exp.include_warn = document.getElementById('include_warn').checked;
+        const targets = [];
+        if (document.getElementById('target_mpc').checked) targets.push('mpc_x');
+        if (document.getElementById('target_ableton').checked) targets.push('ableton_live');
+        exp.targets = targets;
+        await fetch('/api/configs/gui_export.json', { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name:'gui_export.json', content: JSON.stringify(exp, null, 2)}) });
+      }
+      await loadConfigs();
+      document.getElementById('preview').textContent = 'gui_job.json & gui_export.json aktualisiert.';
     }
 
-    async function startJob() {
-      const r = await fetch('/api/jobs', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify(payload()),
-      });
+    async function previewCmd() {
+      const r = await fetch('/api/preview-command', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(reqPayload('pipeline')) });
+      document.getElementById('preview').textContent = (await r.json()).command;
+    }
+
+    async function runAction(action) {
+      const r = await fetch('/api/jobs', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(reqPayload(action)) });
       const d = await r.json();
       activeJobId = d.id;
       await refreshAll();
@@ -205,54 +293,49 @@
     async function loadLog(id) {
       activeJobId = id;
       const r = await fetch(`/api/jobs/${encodeURIComponent(id)}/log`);
-      if (!r.ok) return;
-      const d = await r.json();
-      document.getElementById('log').textContent = d.log || '(leer)';
+      if (r.ok) document.getElementById('log').textContent = (await r.json()).log || '(leer)';
     }
 
-    async function viewManifest(packId) {
-      const r = await fetch(`/api/exports/${encodeURIComponent(packId)}/manifest`);
-      const txt = await r.text();
-      document.getElementById('manifest').textContent = txt;
+    async function loadStage(stage) {
+      const items = await (await fetch(`/api/library/${stage}`)).json();
+      document.getElementById('files').innerHTML = items.map(it => {
+        const url = `/api/library/${stage}/file?path=${encodeURIComponent(it.rel_path)}`;
+        const act = it.ext === '.wav' ? `<button onclick="playWav('${url}')">Play</button>` : `<button onclick="viewText('${url}')">View</button>`;
+        return `<tr><td>${it.rel_path}</td><td>${it.size}</td><td>${act}</td></tr>`;
+      }).join('');
     }
+    function playWav(url) { const p = document.getElementById('player'); p.src = url; p.play().catch(()=>{}); }
+    async function viewText(url) { document.getElementById('file_preview').textContent = await (await fetch(url)).text(); }
 
-    async function runDedup(packId) {
-      const r = await fetch(`/api/registry/dedup/${encodeURIComponent(packId)}`);
-      const d = await r.json();
-      document.getElementById('manifest').textContent = JSON.stringify(d, null, 2);
+    async function loadConfigs() {
+      const names = await (await fetch('/api/configs')).json();
+      document.getElementById('cfg_buttons').innerHTML = names.map(n => `<button onclick="openConfig('${n}')">${n}</button>`).join('');
+      if (names.length) await openConfig(names.includes(activeConfig) ? activeConfig : names[0]);
+    }
+    async function openConfig(name) {
+      activeConfig = name;
+      const r = await fetch(`/api/configs/${encodeURIComponent(name)}`);
+      if (r.ok) document.getElementById('cfg_editor').value = (await r.json()).content;
+    }
+    async function saveConfig() {
+      const r = await fetch(`/api/configs/${encodeURIComponent(activeConfig)}`, { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name: activeConfig, content: document.getElementById('cfg_editor').value}) });
+      document.getElementById('cfg_status').textContent = JSON.stringify(await r.json(), null, 2);
+    }
+    async function runDedup(packId) { document.getElementById('reg_out').textContent = JSON.stringify(await (await fetch(`/api/registry/dedup/${encodeURIComponent(packId)}`)).json(), null, 2); }
+    async function runSync(packId) {
+      const r = await fetch('/api/registry/sync', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({pack_id: packId}) });
+      document.getElementById('reg_out').textContent = JSON.stringify(await r.json(), null, 2);
     }
 
     async function refreshAll() {
-      const h = await (await fetch('/api/health')).json();
-      document.getElementById('health').textContent =
-        `CLI: ${h.cli_exists ? 'OK' : 'MISSING'} | OUT: ${h.out_dir}`;
-
       const jobs = await (await fetch('/api/jobs')).json();
-      document.getElementById('jobs').innerHTML = jobs.map(j => `
-        <tr>
-          <td>${j.id}</td>
-          <td><span class="badge ${j.status}">${j.status}</span></td>
-          <td>${j.engine}</td>
-          <td>${j.pack_name}</td>
-          <td>${j.exit_code ?? '-'}</td>
-          <td><button class="ghost" onclick="loadLog('${j.id}')">Log</button></td>
-        </tr>
-      `).join('');
-
-      const exportsList = await (await fetch('/api/exports')).json();
-      document.getElementById('exports').innerHTML = exportsList.map(e => `
-        <tr>
-          <td>${e.pack_id}</td>
-          <td>${e.wav_count}</td>
-          <td><button class="ghost" onclick="viewManifest('${e.pack_id}')">JSON</button></td>
-          <td><button class="ghost" onclick="runDedup('${e.pack_id}')">Check</button></td>
-        </tr>
-      `).join('');
-
+      document.getElementById('jobs').innerHTML = jobs.map(j => `<tr><td>${j.id}</td><td>${j.action}</td><td><span class="badge ${j.status}">${j.status}</span></td><td>${j.exit_code ?? '-'}</td><td><button onclick="loadLog('${j.id}')">Log</button></td></tr>`).join('');
+      const ex = await (await fetch('/api/exports')).json();
+      document.getElementById('exports').innerHTML = ex.map(e => `<tr><td>${e.pack_id}</td><td>${e.wav_count}</td><td><button onclick="runDedup('${e.pack_id}')">Dedup</button></td><td><button onclick="runSync('${e.pack_id}')">Sync</button></td></tr>`).join('');
       if (activeJobId) await loadLog(activeJobId);
     }
 
-    refreshAll();
+    renderKb(); refreshAll(); loadConfigs(); loadStage('exports');
     setInterval(refreshAll, 3000);
   </script>
 </body>
