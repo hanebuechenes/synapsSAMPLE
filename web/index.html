@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SynapsLabs // synapsSAMPLE Console</title>
+  <style>
+    :root {
+      --bg: #070b14;
+      --panel: #0d1526;
+      --panel-2: #121c33;
+      --line: #23355c;
+      --text: #e6eefc;
+      --muted: #8fa3c7;
+      --accent: #ff2a85;
+      --accent-2: #38bdf8;
+      --warn: #fff3a1;
+      --danger: #ff3b5c;
+      --ok: #34d399;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      background: radial-gradient(circle at 15% 0%, #161032 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--line);
+      background: rgba(7, 11, 20, 0.92);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    .brand { font-weight: 700; letter-spacing: 0.08em; color: var(--warn); }
+    .brand span { color: var(--accent); }
+    .meta { font-size: 12px; color: var(--muted); }
+    main {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 18px;
+      display: grid;
+      grid-template-columns: 1.05fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 980px) { main { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 16px;
+    }
+    h2 {
+      margin: 0 0 12px;
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 0.09em;
+      color: var(--accent-2);
+    }
+    .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); }
+    input, select {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--line);
+      border-radius: 5px;
+      padding: 8px 10px;
+      font-family: inherit;
+    }
+    .actions { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+    button {
+      border: 1px solid var(--line);
+      border-radius: 5px;
+      padding: 9px 14px;
+      font-family: inherit;
+      font-weight: 600;
+      cursor: pointer;
+      color: var(--text);
+      background: var(--panel-2);
+    }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.ghost:hover { border-color: var(--accent-2); }
+    pre {
+      margin: 10px 0 0;
+      padding: 12px;
+      border-radius: 6px;
+      background: #050811;
+      border: 1px solid var(--line);
+      color: var(--warn);
+      font-size: 12px;
+      overflow: auto;
+      max-height: 280px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: left; }
+    th { color: var(--muted); font-weight: 600; }
+    .badge { padding: 2px 7px; border-radius: 4px; font-size: 11px; }
+    .completed { background: rgba(52, 211, 153, 0.16); color: var(--ok); }
+    .running, .queued { background: rgba(56, 189, 248, 0.18); color: var(--accent-2); }
+    .failed { background: rgba(255, 59, 92, 0.2); color: var(--danger); }
+    .full { grid-column: 1 / -1; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">SYNAPSLABS <span>//</span> synapsSAMPLE</div>
+    <div class="meta" id="health">loading...</div>
+  </header>
+  <main>
+    <section class="card">
+      <h2>Job-Konfiguration</h2>
+      <div class="grid">
+        <label>Engine <input id="engine" value="dub_chord" /></label>
+        <label>Profile <input id="profile" value="sample_pack" /></label>
+        <label>Pack Name <input id="pack_name" value="Wasser_Wasser" /></label>
+        <label>Prefix <input id="prefix" value="SL" /></label>
+        <label>Count <input id="count" type="number" value="8" min="1" max="256" /></label>
+        <label>BPM <input id="bpm" type="number" value="124" min="40" max="240" /></label>
+        <label>Key <input id="musical_key" value="Fm" /></label>
+        <label>Seed <input id="seed" type="number" placeholder="optional" /></label>
+        <label>Dedup Mode
+          <select id="dedup_mode">
+            <option value="block" selected>block</option>
+            <option value="warn">warn</option>
+            <option value="off">off</option>
+          </select>
+        </label>
+        <label>Ignore Pack <input id="ignore_pack" placeholder="optional" /></label>
+      </div>
+      <div class="actions">
+        <button class="ghost" onclick="previewCmd()">Preview Command</button>
+        <button class="primary" onclick="startJob()">Start Job</button>
+      </div>
+      <pre id="preview">Noch kein Preview erzeugt.</pre>
+    </section>
+
+    <section class="card">
+      <h2>Exports (/opt/synapsSAMPLE/04_exports)</h2>
+      <table>
+        <thead><tr><th>Pack</th><th>WAVs</th><th>Manifest</th><th>Dedup</th></tr></thead>
+        <tbody id="exports"></tbody>
+      </table>
+      <pre id="manifest">Manifest-Vorschau...</pre>
+    </section>
+
+    <section class="card full">
+      <h2>Jobs &amp; Live-Log</h2>
+      <table>
+        <thead><tr><th>ID</th><th>Status</th><th>Engine</th><th>Pack</th><th>RC</th><th>Log</th></tr></thead>
+        <tbody id="jobs"></tbody>
+      </table>
+      <pre id="log">Wähle einen Job aus, um das Log anzuzeigen.</pre>
+    </section>
+  </main>
+
+  <script>
+    let activeJobId = null;
+
+    function payload() {
+      const seedVal = document.getElementById('seed').value.trim();
+      const ignVal = document.getElementById('ignore_pack').value.trim();
+      return {
+        engine: document.getElementById('engine').value.trim(),
+        profile: document.getElementById('profile').value.trim(),
+        pack_name: document.getElementById('pack_name').value.trim(),
+        prefix: document.getElementById('prefix').value.trim(),
+        count: Number(document.getElementById('count').value || 8),
+        bpm: Number(document.getElementById('bpm').value || 124),
+        musical_key: document.getElementById('musical_key').value.trim(),
+        seed: seedVal === '' ? null : Number(seedVal),
+        dedup_mode: document.getElementById('dedup_mode').value,
+        ignore_pack: ignVal === '' ? null : ignVal,
+      };
+    }
+
+    async function previewCmd() {
+      const r = await fetch('/api/preview-command', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(payload()),
+      });
+      const d = await r.json();
+      document.getElementById('preview').textContent = d.command;
+    }
+
+    async function startJob() {
+      const r = await fetch('/api/jobs', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(payload()),
+      });
+      const d = await r.json();
+      activeJobId = d.id;
+      await refreshAll();
+      await loadLog(d.id);
+    }
+
+    async function loadLog(id) {
+      activeJobId = id;
+      const r = await fetch(`/api/jobs/${encodeURIComponent(id)}/log`);
+      if (!r.ok) return;
+      const d = await r.json();
+      document.getElementById('log').textContent = d.log || '(leer)';
+    }
+
+    async function viewManifest(packId) {
+      const r = await fetch(`/api/exports/${encodeURIComponent(packId)}/manifest`);
+      const txt = await r.text();
+      document.getElementById('manifest').textContent = txt;
+    }
+
+    async function runDedup(packId) {
+      const r = await fetch(`/api/registry/dedup/${encodeURIComponent(packId)}`);
+      const d = await r.json();
+      document.getElementById('manifest').textContent = JSON.stringify(d, null, 2);
+    }
+
+    async function refreshAll() {
+      const h = await (await fetch('/api/health')).json();
+      document.getElementById('health').textContent =
+        `CLI: ${h.cli_exists ? 'OK' : 'MISSING'} | OUT: ${h.out_dir}`;
+
+      const jobs = await (await fetch('/api/jobs')).json();
+      document.getElementById('jobs').innerHTML = jobs.map(j => `
+        <tr>
+          <td>${j.id}</td>
+          <td><span class="badge ${j.status}">${j.status}</span></td>
+          <td>${j.engine}</td>
+          <td>${j.pack_name}</td>
+          <td>${j.exit_code ?? '-'}</td>
+          <td><button class="ghost" onclick="loadLog('${j.id}')">Log</button></td>
+        </tr>
+      `).join('');
+
+      const exportsList = await (await fetch('/api/exports')).json();
+      document.getElementById('exports').innerHTML = exportsList.map(e => `
+        <tr>
+          <td>${e.pack_id}</td>
+          <td>${e.wav_count}</td>
+          <td><button class="ghost" onclick="viewManifest('${e.pack_id}')">JSON</button></td>
+          <td><button class="ghost" onclick="runDedup('${e.pack_id}')">Check</button></td>
+        </tr>
+      `).join('');
+
+      if (activeJobId) await loadLog(activeJobId);
+    }
+
+    refreshAll();
+    setInterval(refreshAll, 3000);
+  </script>
+</body>
+</html>
