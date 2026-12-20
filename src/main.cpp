@@ -272,9 +272,16 @@ inline std::filesystem::path resolve_dsp_preset_path(const std::string& module_n
         "./modules"
     };
     for (const auto& root : roots) {
-        fs::path cand = root / (module_name + ".synapsdsp") / "presets" / preset_ref;
+        fs::path pdir = root / (module_name + ".synapsdsp") / "presets";
+        fs::path cand = pdir / preset_ref;
         if (fs::exists(cand)) {
             return cand;
+        }
+        if (cand.extension() != ".json") {
+            fs::path cand_json = pdir / (preset_ref + ".json");
+            if (fs::exists(cand_json)) {
+                return cand_json;
+            }
         }
     }
     return p;
@@ -282,7 +289,7 @@ inline std::filesystem::path resolve_dsp_preset_path(const std::string& module_n
 
 inline json collect_dsp_params(const json& cfg, const std::string& module_name) {
     json merged = json::object();
-    for (const char* key : {"dsp_preset_json", "preset_json"}) {
+    for (const char* key : {"dsp_preset_json", "preset_json", "preset"}) {
         if (cfg.contains(key) && cfg[key].is_string()) {
             const auto preset_path = resolve_dsp_preset_path(module_name, cfg[key].get<std::string>());
             const json preset_json = load_json_if_exists(preset_path);
@@ -298,6 +305,18 @@ inline json collect_dsp_params(const json& cfg, const std::string& module_name) 
             merged[it.key()] = it.value();
         }
     }
+    const std::pair<const char*, const char*> aliases[] = {
+        {"pitch", "freq"},
+        {"cutoff", "freq"},
+        {"drive", "coupling"},
+        {"decay", "space"},
+        {"mix", "space"},
+    };
+    for (const auto& [src_k, dst_k] : aliases) {
+        if (merged.contains(src_k) && merged[src_k].is_number() && !merged.contains(dst_k)) {
+            merged[dst_k] = merged[src_k];
+        }
+    }
     return merged;
 }
 
@@ -307,12 +326,27 @@ inline std::vector<float> render_synapsdsp_generator(const json& job,
                                                        int channels,
                                                        int block_size,
                                                        double duration_sec) {
-    const std::string mod_name = job.contains("dsp_module") && job["dsp_module"].is_string()
-                                     ? job["dsp_module"].get<std::string>()
-                                     : job.value("dsp_so_path", std::string("spacedrone"));
+    std::string mod_name = "spacedrone";
+    if (job.contains("voice_params") && job["voice_params"].is_object() &&
+        job["voice_params"].contains("module") && job["voice_params"]["module"].is_string() &&
+        !job["voice_params"]["module"].get<std::string>().empty()) {
+        mod_name = job["voice_params"]["module"].get<std::string>();
+    } else if (job.contains("dsp_module") && job["dsp_module"].is_string() &&
+               !job["dsp_module"].get<std::string>().empty()) {
+        mod_name = job["dsp_module"].get<std::string>();
+    } else if (job.contains("dsp_so_path") && job["dsp_so_path"].is_string() &&
+               !job["dsp_so_path"].get<std::string>().empty()) {
+        mod_name = job["dsp_so_path"].get<std::string>();
+    }
     synaps::audio::detail::DspInstance inst(mod_name, sample_rate, block_size);
     inst.reset(seed);
-    json merged = collect_dsp_params(job, mod_name);
+    json param_src = job;
+    if (job.contains("voice_params") && job["voice_params"].is_object()) {
+        for (auto it = job["voice_params"].begin(); it != job["voice_params"].end(); ++it) {
+            param_src[it.key()] = it.value();
+        }
+    }
+    json merged = collect_dsp_params(param_src, mod_name);
     if (job.contains("voice_params") && job["voice_params"].is_object()) {
         for (auto it = job["voice_params"].begin(); it != job["voice_params"].end(); ++it) {
             if (it.key() != "duration_sec") {
@@ -334,8 +368,24 @@ inline std::vector<float> render_synapsdsp_generator(const json& job,
         const int n = std::min(block_size, total_frames - offset);
         std::fill(out_l.begin(), out_l.end(), 0.0f);
         std::fill(out_r.begin(), out_r.end(), 0.0f);
+        synaps::audio::synaps_dsp_event_t ev{};
+        const synaps::audio::synaps_dsp_event_t* ev_ptr = nullptr;
+        uint32_t ev_cnt = 0;
+        if (offset == 0 && (mod_name.find("kick") != std::string::npos ||
+                            mod_name.find("snare") != std::string::npos ||
+                            mod_name.find("hat") != std::string::npos ||
+                            mod_name.find("perc") != std::string::npos)) {
+            ev.sample_offset = 0;
+            ev.type = synaps::audio::SYNAPS_DSP_EVENT_NOTE_ON;
+            ev.channel = 0;
+            ev.data1 = 36;
+            ev.data2 = 100;
+            ev.value = 1.0f;
+            ev_ptr = &ev;
+            ev_cnt = 1;
+        }
         inst.process_block(nullptr, out_ptrs, static_cast<uint32_t>(n),
-                           static_cast<double>(sample_rate), nullptr, 0);
+                           static_cast<double>(sample_rate), ev_ptr, ev_cnt);
         for (int i = 0; i < n; ++i) {
             const size_t base = static_cast<size_t>(offset + i) * static_cast<size_t>(channels);
             out[base] = out_l[static_cast<size_t>(i)];
@@ -416,7 +466,7 @@ std::vector<float> render_with_chain(const json& job,
         .item_index = index
     };
 
-    const bool use_dsp_generator = (voice_id == "synapsdsp_module") ||
+    const bool use_dsp_generator = (voice_id == "synapsdsp_module" || voice_id == "synapsdsp_voice") ||
                                    (job.contains("dsp_module") && job["dsp_module"].is_string()) ||
                                    (job.contains("dsp_so_path") && job["dsp_so_path"].is_string());
     if (use_dsp_generator) {

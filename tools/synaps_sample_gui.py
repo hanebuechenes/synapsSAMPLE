@@ -27,6 +27,122 @@ def midi_to_name(midi: int) -> str:
     return f"{NOTE_NAMES[midi % 12]}{octave}"
 
 
+DSP_MODULES_DIR = Path("/home/cyrano/data/cloud.local.lan/3CODE/apps/synapsDSP/modules")
+DRUM_VOICE_PRIORITY = ("deep_kick", "deep_hat", "deep_perc", "deep_sub")
+
+def _discover_dsp_modules(modules_dir: Path = DSP_MODULES_DIR) -> list[str]:
+    names = set()
+    if modules_dir.is_dir():
+        for bundle in modules_dir.glob("*.synapsdsp"):
+            name = bundle.stem
+            if (bundle / f"lib{name}.so").exists() or (bundle / "bin" / "linux_x86_64" / f"lib{name}.so").exists():
+                names.add(name)
+    specs = globals().get("SYNAPS_DSP_PARAM_SPECS")
+    if isinstance(specs, dict):
+        names.update(specs.keys())
+    ordered = [n for n in DRUM_VOICE_PRIORITY if n in names]
+    ordered.extend(sorted(n for n in names if n not in ordered))
+    return ordered or list(DRUM_VOICE_PRIORITY)
+
+DSP_MODULES_DIR = Path("/home/cyrano/data/cloud.local.lan/3CODE/apps/synapsDSP/modules")
+
+def load_dsp_catalog(modules_dir: Path = DSP_MODULES_DIR) -> dict[str, dict]:
+    catalog: dict[str, dict] = {}
+    if not modules_dir.is_dir():
+        return catalog
+    for bundle in sorted(modules_dir.glob("*.synapsdsp")):
+        name = bundle.stem
+        manifest = {}
+        mf = bundle / "manifest.json"
+        if mf.exists():
+            try:
+                manifest = json.loads(mf.read_text(encoding="utf-8"))
+            except Exception:
+                manifest = {}
+        presets = {}
+        pdir = bundle / "presets"
+        if pdir.is_dir():
+            for pf in sorted(pdir.glob("*.json")):
+                try:
+                    presets[pf.stem] = json.loads(pf.read_text(encoding="utf-8"))
+                except Exception:
+                    pass
+        kind = str(manifest.get("kind") or manifest.get("role") or manifest.get("category") or "synthesizer").lower()
+        params = manifest.get("params") or manifest.get("parameters") or []
+        catalog[name] = {
+            "name": name,
+            "kind": kind,
+            "bundle": str(bundle),
+            "manifest": manifest,
+            "params": params,
+            "presets": presets,
+        }
+    return catalog
+
+def dsp_sources(catalog: dict[str, dict]) -> list[str]:
+    return [k for k, v in catalog.items() if v.get("kind") != "effect"]
+
+def dsp_effects(catalog: dict[str, dict]) -> list[str]:
+    return [k for k, v in catalog.items() if v.get("kind") == "effect"]
+
+# === SYNAPS_DSP_CATALOG_WIRING_START ===
+DSP_MODULES_DIR = Path("/home/cyrano/data/cloud.local.lan/3CODE/apps/synapsDSP/modules")
+
+def _load_json_safe(path: Path) -> dict:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+def load_dsp_catalog(modules_dir: Path = DSP_MODULES_DIR) -> dict[str, dict]:
+    catalog: dict[str, dict] = {}
+    if not modules_dir.is_dir():
+        return catalog
+    for bundle in sorted(modules_dir.glob("*.synapsdsp")):
+        name = bundle.stem
+        manifest = _load_json_safe(bundle / "manifest.json")
+        kind = str(
+            manifest.get("kind")
+            or manifest.get("role")
+            or manifest.get("type")
+            or manifest.get("category")
+            or ("effect" if name.startswith(("chain_", "tape_", "stereo_delay", "cloud_reverb", "sub_pump_duck")) else "synthesizer")
+        ).lower()
+        raw_params = manifest.get("params") or manifest.get("parameters") or []
+        params: list[dict] = []
+        if isinstance(raw_params, dict):
+            for k, v in raw_params.items():
+                if isinstance(v, dict):
+                    params.append({"name": k, "default": v.get("default", 0.0), "min": v.get("min", 0.0), "max": v.get("max", 1.0)})
+                else:
+                    params.append({"name": k, "default": v, "min": 0.0, "max": 1.0})
+        elif isinstance(raw_params, list):
+            for item in raw_params:
+                if isinstance(item, dict) and "name" in item:
+                    params.append({
+                        "name": str(item["name"]),
+                        "default": item.get("default", 0.0),
+                        "min": item.get("min", 0.0),
+                        "max": item.get("max", 1.0),
+                    })
+        presets: dict[str, dict] = {}
+        pdir = bundle / "presets"
+        if pdir.is_dir():
+            for pf in sorted(pdir.glob("*.json")):
+                presets[pf.stem] = _load_json_safe(pf)
+        so_ok = (bundle / f"lib{name}.so").exists() or (bundle / "bin" / "linux_x86_64" / f"lib{name}.so").exists()
+        catalog[name] = {
+            "name": name,
+            "kind": kind,
+            "bundle": str(bundle),
+            "so_ok": so_ok,
+            "params": params,
+            "presets": presets,
+        }
+    return catalog
+# === SYNAPS_DSP_CATALOG_WIRING_END ===
+
 class SynapsSampleGUI(tk.Tk):
     def __init__(self, project_dir: Path) -> None:
         super().__init__()
@@ -59,6 +175,26 @@ class SynapsSampleGUI(tk.Tk):
         self.key_label_items: dict[int, int] = {}
 
         self._init_vars()
+        if not hasattr(self, "dsp_catalog"):
+            self.dsp_catalog = load_dsp_catalog()
+        if not hasattr(self, "dsp_sources"):
+            self.dsp_sources = [k for k, v in self.dsp_catalog.items() if v.get("kind") != "effect"] or ["deep_kick"]
+        if not hasattr(self, "dsp_effects"):
+            self.dsp_effects = [k for k, v in self.dsp_catalog.items() if v.get("kind") == "effect"]
+        if not hasattr(self, "dsp_preset_var"):
+            self.dsp_preset_var = tk.StringVar(value="")
+        if not hasattr(self, "dsp_param_vars"):
+            self.dsp_param_vars = {}
+        if not hasattr(self, "dsp_chain"):
+            self.dsp_chain = []
+        if not hasattr(self, "dsp_chain_slot_preset_var"):
+            self.dsp_chain_slot_preset_var = tk.StringVar(value="")
+        if not hasattr(self, "dsp_chain_param_vars"):
+            self.dsp_chain_param_vars = {}
+        if not hasattr(self, "_dsp_chain_selected_idx"):
+            self._dsp_chain_selected_idx = None
+        if not hasattr(self, "dsp_chain_effect_var"):
+            self.dsp_chain_effect_var = tk.StringVar(value=self.dsp_effects[0] if self.dsp_effects else "")
         self._build_ui()
         self._draw_keyboard()
         self._refresh_keyboard_highlights()
@@ -111,11 +247,16 @@ class SynapsSampleGUI(tk.Tk):
         self.item_count_var = tk.StringVar(value="6")
         self.abort_on_error_var = tk.BooleanVar(value=False)
 
-        self.voice_id_var = tk.StringVar(value="kick_synth_voice")
+        self.voice_id_var = tk.StringVar(value="synapsdsp_voice")
         self.duration_sec_var = tk.StringVar(value="0.35")
         self.start_freq_var = tk.StringVar(value="110.0")
         self.end_freq_var = tk.StringVar(value="45.0")
         self.gain_var = tk.StringVar(value="0.72")
+        self.dsp_catalog = load_dsp_catalog()
+        self.source_mode_var = tk.StringVar(value="dsp")
+        self.dsp_source_names = dsp_sources(self.dsp_catalog)
+        self.dsp_effect_names = dsp_effects(self.dsp_catalog)
+        self.dsp_chain = []
         self.dsp_module_var = tk.StringVar(value="deep_sub")
         self.dsp_note_var = tk.StringVar(value="36")
         self.dsp_velocity_var = tk.StringVar(value="115")
@@ -135,8 +276,9 @@ class SynapsSampleGUI(tk.Tk):
         self.channels_var = tk.StringVar(value="2")
 
         # Modifier
-        self.mod_id_var = tk.StringVar(value="drive_modifier")
+        self.mod_id_var = tk.StringVar(value="none")
         self.mod_drive_var = tk.StringVar(value="1.5")
+        self.dry_wet_var = tk.StringVar(value="0.75")
         self.delay_time_ms_var = tk.StringVar(value="240.0")
         self.feedback_var = tk.StringVar(value="0.35")
         self.dsp_mod_name_var = tk.StringVar(value="stereo_delay")
@@ -202,49 +344,76 @@ class SynapsSampleGUI(tk.Tk):
         ttk.Entry(run_box, textvariable=self.channels_var, width=6).grid(row=6, column=2, sticky="w", padx=2)
         ttk.Checkbutton(run_box, text="Abort on Error", variable=self.abort_on_error_var).grid(row=7, column=1, sticky="w", pady=2)
 
-        voice_box = ttk.LabelFrame(left_col, text="Voice & Hardware Capture", padding=8)
+        voice_box = ttk.LabelFrame(left_col, text="Source", padding=8)
         voice_box.pack(fill="x", pady=(0, 8))
-        ttk.Label(voice_box, text="Voice ID").grid(row=0, column=0, sticky="w", pady=2)
-        ttk.Combobox(
-            voice_box,
-            textvariable=self.voice_id_var,
-            values=["synapsdsp_voice", "bass_synth_voice", "pad_synth_voice", "piano_synth_voice", "fm_bell_voice", "pluck_synth_voice", "supersaw_synth_voice", "sub_drone_voice", "kick_synth_voice", "air_wind_voice", "hardware_capture_voice"],
-            state="readonly",
-            width=26,
-        ).grid(row=0, column=1, sticky="w", pady=2)
-        for _w in self.winfo_children():
-            pass
-        # Fallback: auch beim Laden von Configs / Klick auf Run pruefen
-        self.voice_id_var.trace_add("write", lambda *_: self._on_voice_selected())
 
-        self._add_labeled_entry(voice_box, "Duration (s)", self.duration_sec_var, 1)
-        self._add_labeled_entry(voice_box, "Start Freq (Hz)", self.start_freq_var, 2)
-        self._add_labeled_entry(voice_box, "End Freq (Hz)", self.end_freq_var, 3)
-        self._add_labeled_entry(voice_box, "Gain", self.gain_var, 4)
-        self._add_labeled_entry(voice_box, "ALSA Device", self.alsa_device_var, 5)
-        self._add_labeled_entry(voice_box, "MIDI Port", self.midi_port_var, 6)
-        self._add_labeled_entry(voice_box, "MIDI Note / Gate ms", self.midi_note_var, 7)
-        self._add_labeled_entry(voice_box, "DSP Module", self.dsp_module_var, 8)
-        self._add_labeled_entry(voice_box, "DSP Note", self.dsp_note_var, 9)
-        self._add_labeled_entry(voice_box, "DSP Vel", self.dsp_velocity_var, 10)
-        ttk.Entry(voice_box, textvariable=self.note_gate_ms_var, width=10).grid(row=7, column=2, sticky="w", padx=4)
-        ttk.Checkbutton(voice_box, text="Dry-Run Fallback", variable=self.dry_run_fallback_var).grid(row=8, column=1, sticky="w", pady=2)
+        mode_bar = ttk.Frame(voice_box)
+        mode_bar.grid(row=0, column=0, columnspan=3, sticky="ew", pady=(0, 6))
+        ttk.Radiobutton(mode_bar, text="Intern (synapsDSP)", variable=self.source_mode_var, value="dsp", command=self._on_source_mode_changed).pack(side="left", padx=(0, 12))
+        ttk.Radiobutton(mode_bar, text="Extern (Hardware Capture)", variable=self.source_mode_var, value="hardware", command=self._on_source_mode_changed).pack(side="left")
 
-        # --- Rechte Spalte: Modifier, Sweep & Export ---
-        mod_box = ttk.LabelFrame(right_col, text="Modifier", padding=8)
+        self.dsp_source_frame = ttk.LabelFrame(voice_box, text="Intern: synapsDSP", padding=6)
+        self.dsp_source_frame.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(0, 6))
+        self.dsp_source_frame.columnconfigure(1, weight=1)
+
+        dsp_choices = getattr(self, "dsp_sources", None) or _discover_dsp_modules()
+        ttk.Label(self.dsp_source_frame, text="DSP Module").grid(row=0, column=0, sticky="w", pady=2)
+        self.dsp_module_combo = ttk.Combobox(self.dsp_source_frame, textvariable=self.dsp_module_var, values=dsp_choices, width=24)
+        self.dsp_module_combo.grid(row=0, column=1, columnspan=2, sticky="ew", pady=2)
+        if self.dsp_module_var.get() not in dsp_choices and dsp_choices:
+            self.dsp_module_var.set("deep_kick" if "deep_kick" in dsp_choices else dsp_choices[0])
+
+        ttk.Label(self.dsp_source_frame, text="Preset").grid(row=1, column=0, sticky="w", pady=2)
+        self.dsp_preset_combo = ttk.Combobox(self.dsp_source_frame, textvariable=self.dsp_preset_var, values=[], width=24)
+        self.dsp_preset_combo.grid(row=1, column=1, columnspan=2, sticky="ew", pady=2)
+        self.dsp_preset_combo.bind("<<ComboboxSelected>>", self._apply_selected_dsp_preset)
+
+        self._add_labeled_entry(self.dsp_source_frame, "Duration (s)", self.duration_sec_var, 2)
+        self._add_labeled_entry(self.dsp_source_frame, "DSP Note", self.dsp_note_var, 3)
+        self._add_labeled_entry(self.dsp_source_frame, "DSP Vel", self.dsp_velocity_var, 4)
+
+        self.dsp_params_frame = ttk.LabelFrame(self.dsp_source_frame, text="Engine Params", padding=4)
+        self.dsp_params_frame.grid(row=5, column=0, columnspan=3, sticky="ew", pady=(4, 0))
+
+        self.hw_capture_frame = ttk.LabelFrame(voice_box, text="Extern: Hardware Capture", padding=6)
+        self.hw_capture_frame.grid(row=2, column=0, columnspan=3, sticky="ew")
+        self.hw_capture_frame.columnconfigure(1, weight=1)
+
+        self._add_labeled_entry(self.hw_capture_frame, "ALSA Device", self.alsa_device_var, 0)
+        self._add_labeled_entry(self.hw_capture_frame, "MIDI Port", self.midi_port_var, 1)
+        self._add_labeled_entry(self.hw_capture_frame, "MIDI Note / Gate ms", self.midi_note_var, 2)
+        ttk.Entry(self.hw_capture_frame, textvariable=self.note_gate_ms_var, width=10).grid(row=2, column=2, sticky="w", padx=4)
+        ttk.Checkbutton(self.hw_capture_frame, text="Dry-Run Fallback", variable=self.dry_run_fallback_var).grid(row=3, column=1, sticky="w", pady=2)
+
+        mod_box = ttk.LabelFrame(right_col, text="FX Chain & Modifier", padding=8)
         mod_box.pack(fill="x", pady=(0, 8))
-        ttk.Label(mod_box, text="Modifier ID").grid(row=0, column=0, sticky="w", pady=2)
-        ttk.Combobox(
-            mod_box,
-            textvariable=self.mod_id_var,
-            values=["synapsdsp_modifier", "drive_modifier", "delay_modifier", "none"],
-            state="readonly",
-            width=22,
-        ).grid(row=0, column=1, sticky="w", pady=2)
-        self._add_labeled_entry(mod_box, "Drive", self.mod_drive_var, 1)
-        self._add_labeled_entry(mod_box, "Delay ms / Fb", self.delay_time_ms_var, 2)
-        ttk.Entry(mod_box, textvariable=self.feedback_var, width=8).grid(row=2, column=2, sticky="w", padx=2)
-        self._add_labeled_entry(mod_box, "Dry / Wet", self.mod_dry_wet_var, 3)
+        mod_box.columnconfigure(1, weight=1)
+
+        effect_choices = ["none"] + (getattr(self, "dsp_effects", None) or [])
+
+        chain_bar = ttk.Frame(mod_box)
+        chain_bar.grid(row=0, column=0, columnspan=3, sticky="ew", pady=(6, 2))
+        ttk.Combobox(chain_bar, textvariable=self.dsp_chain_effect_var, values=getattr(self, "dsp_effects", None) or [], width=18).pack(side="left", padx=(0, 4))
+        ttk.Button(chain_bar, text="+", width=3, command=self._chain_add).pack(side="left", padx=1)
+        ttk.Button(chain_bar, text="-", width=3, command=self._chain_remove).pack(side="left", padx=1)
+        ttk.Button(chain_bar, text="↑", width=3, command=lambda: self._chain_move(-1)).pack(side="left", padx=1)
+        ttk.Button(chain_bar, text="↓", width=3, command=lambda: self._chain_move(1)).pack(side="left", padx=1)
+
+        self.dsp_chain_listbox = tk.Listbox(mod_box, height=4)
+        self.dsp_chain_listbox.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(2, 0))
+        self.dsp_chain_listbox.bind("<<ListboxSelect>>", self._chain_on_select)
+        slot_bar = ttk.Frame(mod_box)
+        slot_bar.grid(row=2, column=0, columnspan=3, sticky="ew", pady=(4, 2))
+        ttk.Label(slot_bar, text="Slot Preset").pack(side="left", padx=(0, 4))
+        self.dsp_chain_slot_preset_combo = ttk.Combobox(slot_bar, textvariable=self.dsp_chain_slot_preset_var, values=[], width=20)
+        self.dsp_chain_slot_preset_combo.pack(side="left", fill="x", expand=True)
+        self.dsp_chain_slot_preset_combo.bind("<<ComboboxSelected>>", self._chain_apply_slot_preset)
+        self.dsp_chain_params_frame = ttk.LabelFrame(mod_box, text="Slot Params", padding=4)
+        self.dsp_chain_params_frame.grid(row=3, column=0, columnspan=3, sticky="ew", pady=(2, 0))
+
+        self.dsp_module_var.trace_add("write", self._refresh_dsp_presets_and_params)
+        self._refresh_dsp_presets_and_params()
+        self._on_source_mode_changed()
 
         sweep_box = ttk.LabelFrame(right_col, text="Parameter Sweep", padding=8)
         sweep_box.pack(fill="x", pady=(0, 8))
@@ -464,6 +633,93 @@ class SynapsSampleGUI(tk.Tk):
         self.item_count_var.set(str(count))
         self._append_log(f"Range-Sweep aus Tastatur gesetzt: start={low_m} ({midi_to_name(low_m)}), step=1, count={count}")
 
+    def _collect_setup_bundle(self) -> dict:
+        def get_var(name, default=""):
+            v = getattr(self, name, None)
+            return v.get() if v is not None and hasattr(v, "get") else default
+
+        return {
+            "schema": "synapssample.setup_bundle.v1",
+            "voice_id": get_var("voice_id_var", "synapsdsp_voice"),
+            "dsp_module": get_var("dsp_module_var", ""),
+            "dsp_note": get_var("dsp_note_var", "36"),
+            "dsp_velocity": get_var("dsp_velocity_var", "115"),
+            "mod_id": get_var("mod_id_var", "synapsdsp_modifier"),
+            "dsp_mod_name": get_var("dsp_mod_name_var", ""),
+            "delay_time_ms": get_var("delay_time_ms_var", "240.0"),
+            "feedback": get_var("feedback_var", "0.35"),
+            "damping": get_var("damping_var", "0.5"),
+            "mix": get_var("mix_var", "0.5"),
+            "mod_dry_wet": get_var("mod_dry_wet_var", "0.75"),
+            "job_json": get_var("job_json_var", "config/gui_job.json"),
+            "post_config": get_var("post_config_var", "config/deep_rms_p02.json"),
+            "export_config": get_var("export_config_var", "config/gui_export.json"),
+            "chain_config": get_var("chain_config_var", "config/test_synapsdsp_chain.json"),
+        }
+
+    def save_setup_bundle(self) -> None:
+        path = filedialog.asksaveasfilename(
+            title="Komplett-Setup speichern",
+            initialdir=str(Path(__file__).resolve().parent.parent / "config"),
+            defaultextension=".json",
+            filetypes=[("JSON Setup", "*.json"), ("Alle Dateien", "*.*")],
+        )
+        if not path:
+            return
+        if "_dsp" in locals():
+
+            job["voice_id"] = _dsp["voice_id"]
+
+            if _dsp.get("source_mode") == "dsp":
+
+                vp = job.setdefault("voice_params", {})
+
+                vp["module"] = _dsp.get("module", "")
+
+                vp["preset"] = _dsp.get("preset") or ""
+
+                vp["params"] = _dsp.get("params", {})
+
+            job["modifiers"] = _dsp.get("modifiers", [])
+
+            job["dsp_chain"] = _dsp.get("dsp_chain", [])
+
+        Path(path).write_text(json.dumps(self._collect_setup_bundle(), indent=2) + "\n", encoding="utf-8")
+        if hasattr(self, "_append_log"):
+            self._append_log(f"Setup gespeichert: {path}")
+
+    def load_setup_bundle(self) -> None:
+        path = filedialog.askopenfilename(
+            title="Komplett-Setup laden",
+            initialdir=str(Path(__file__).resolve().parent.parent / "config"),
+            filetypes=[("JSON Setup", "*.json"), ("Alle Dateien", "*.*")],
+        )
+        if not path:
+            return
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        mapping = {
+            "voice_id": "voice_id_var",
+            "dsp_module": "dsp_module_var",
+            "dsp_note": "dsp_note_var",
+            "dsp_velocity": "dsp_velocity_var",
+            "mod_id": "mod_id_var",
+            "dsp_mod_name": "dsp_mod_name_var",
+            "delay_time_ms": "delay_time_ms_var",
+            "feedback": "feedback_var",
+            "damping": "damping_var",
+            "mix": "mix_var",
+            "mod_dry_wet": "mod_dry_wet_var",
+            "job_json": "job_json_var",
+            "post_config": "post_config_var",
+            "export_config": "export_config_var",
+            "chain_config": "chain_config_var",
+        }
+        for key, attr in mapping.items():
+            if key in data and hasattr(self, attr):
+                getattr(self, attr).set(str(data[key]))
+        if hasattr(self, "_append_log"):
+            self._append_log(f"Setup geladen: {path}")
+
     def _build_job_dict(self) -> dict:
         voice_id = self.voice_id_var.get().strip()
         voice_params: dict = {
@@ -570,6 +826,15 @@ class SynapsSampleGUI(tk.Tk):
                     "count": int(self.sweep_count_var.get()),
                 }
 
+        _dsp = self._export_dsp_payload()
+        job["voice_id"] = _dsp["voice_id"]
+        if _dsp.get("source_mode") == "dsp":
+            vp = job.setdefault("voice_params", {})
+            vp["module"] = _dsp.get("module", "")
+            vp["preset"] = _dsp.get("preset", "")
+            vp["params"] = _dsp.get("params", {})
+        job["modifiers"] = _dsp.get("modifiers", [])
+        job["dsp_chain"] = _dsp.get("dsp_chain", [])
         return job
 
     def _build_export_dict(self) -> dict:
@@ -859,6 +1124,244 @@ class SynapsSampleGUI(tk.Tk):
         self.log_widget.delete("1.0", "end")
 
 
+    # === SYNAPS_DSP_GUI_METHODS_START ===
+    def _set_widget_state_recursive(self, widget, state: str) -> None:
+        for child in widget.winfo_children():
+            try:
+                child.configure(state=state)
+            except Exception:
+                pass
+            self._set_widget_state_recursive(child, state)
+
+    def _on_source_mode_changed(self, *_args) -> None:
+        mode = (self.source_mode_var.get() or "dsp").strip().lower()
+        is_hw = mode == "hardware"
+        if hasattr(self, "voice_id_var"):
+            self.voice_id_var.set("hardware_capture_voice" if is_hw else "synapsdsp_voice")
+        if not is_hw and getattr(self, "dsp_sources", None):
+            if self.dsp_module_var.get() not in self.dsp_sources:
+                self.dsp_module_var.set("deep_kick" if "deep_kick" in self.dsp_sources else self.dsp_sources[0])
+        if hasattr(self, "dsp_source_frame"):
+            self._set_widget_state_recursive(self.dsp_source_frame, "disabled" if is_hw else "normal")
+        if hasattr(self, "hw_capture_frame"):
+            self._set_widget_state_recursive(self.hw_capture_frame, "normal" if is_hw else "disabled")
+
+    def _refresh_dsp_presets_and_params(self, *_args) -> None:
+        mod = self.dsp_module_var.get().strip()
+        entry = self.dsp_catalog.get(mod, {})
+        presets = list(entry.get("presets", {}).keys())
+        if hasattr(self, "dsp_preset_combo"):
+            self.dsp_preset_combo["values"] = presets
+            if presets and self.dsp_preset_var.get() not in presets:
+                self.dsp_preset_var.set(presets[0])
+            elif not presets:
+                self.dsp_preset_var.set("")
+        self._rebuild_dsp_param_grid(entry.get("params", []))
+
+    def _rebuild_dsp_param_grid(self, params: list[dict]) -> None:
+        if not hasattr(self, "dsp_params_frame"):
+            return
+        for child in self.dsp_params_frame.winfo_children():
+            child.destroy()
+        self.dsp_param_vars.clear()
+        for idx, pspec in enumerate(params[:16]):
+            pname = str(pspec.get("name", f"p{idx}"))
+            var = tk.StringVar(value=str(pspec.get("default", 0.0)))
+            self.dsp_param_vars[pname] = var
+            r, c = divmod(idx, 2)
+            ttk.Label(self.dsp_params_frame, text=pname, width=14).grid(row=r, column=c * 2, sticky="w", padx=(0, 2), pady=1)
+            ttk.Entry(self.dsp_params_frame, textvariable=var, width=8).grid(row=r, column=c * 2 + 1, sticky="w", padx=(0, 6), pady=1)
+
+    def _apply_selected_dsp_preset(self, *_args) -> None:
+        mod = self.dsp_module_var.get().strip()
+        pname = self.dsp_preset_var.get().strip()
+        preset = self.dsp_catalog.get(mod, {}).get("presets", {}).get(pname, {})
+        pvals = preset.get("params", preset) if isinstance(preset, dict) else {}
+        if isinstance(pvals, dict):
+            for k, v in pvals.items():
+                if k in self.dsp_param_vars:
+                    self.dsp_param_vars[k].set(str(v))
+
+    def _chain_add(self) -> None:
+        eff = self.dsp_chain_effect_var.get().strip()
+        if not eff:
+            return
+        presets = list(self.dsp_catalog.get(eff, {}).get("presets", {}).keys())
+        self.dsp_chain.append({"module": eff, "preset": presets[0] if presets else "", "params": {}})
+        self._chain_refresh()
+
+    def _chain_remove(self) -> None:
+        if not hasattr(self, "dsp_chain_listbox"):
+            return
+        sel = self.dsp_chain_listbox.curselection()
+        if sel:
+            self.dsp_chain.pop(sel[0])
+            self._chain_refresh()
+
+    def _chain_move(self, delta: int) -> None:
+        if not hasattr(self, "dsp_chain_listbox"):
+            return
+        sel = self.dsp_chain_listbox.curselection()
+        if not sel:
+            return
+        i = sel[0]
+        j = i + delta
+        if 0 <= j < len(self.dsp_chain):
+            self.dsp_chain[i], self.dsp_chain[j] = self.dsp_chain[j], self.dsp_chain[i]
+            self._chain_refresh()
+            self.dsp_chain_listbox.selection_set(j)
+
+    def _chain_refresh(self) -> None:
+        if not hasattr(self, "dsp_chain_listbox"):
+            return
+        self.dsp_chain_listbox.delete(0, "end")
+        for idx, item in enumerate(self.dsp_chain):
+            pr = f" [{item['preset']}]" if item.get("preset") else ""
+            self.dsp_chain_listbox.insert("end", f"{idx+1}. {item['module']}{pr}")
+
+    def _build_modifiers_from_chain(self) -> list[dict]:
+        mods: list[dict] = []
+        for item in self.dsp_chain:
+            mod_name = str(item.get("module", "")).strip()
+            if not mod_name or mod_name == "none":
+                continue
+            params = dict(item.get("params") or {})
+            preset = str(item.get("preset", "")).strip()
+            if preset:
+                params.setdefault("preset", preset)
+            params["module"] = mod_name
+            mods.append({
+                "id": "synapsdsp_modifier",
+                "params": params,
+            })
+        return mods
+
+    def _export_dsp_payload(self) -> dict:
+        mode = (self.source_mode_var.get() or "dsp").strip().lower()
+        mod = self.dsp_module_var.get().strip()
+        modifiers = self._build_modifiers_from_chain()
+        if mode == "hardware":
+            return {
+                "source_mode": "hardware",
+                "voice_id": "hardware_capture_voice",
+                "hardware": {
+                    "alsa_device": self.alsa_device_var.get().strip() if hasattr(self, "alsa_device_var") else "",
+                    "midi_port": self.midi_port_var.get().strip() if hasattr(self, "midi_port_var") else "",
+                    "midi_note": self.midi_note_var.get().strip() if hasattr(self, "midi_note_var") else "60",
+                    "gate_ms": self.note_gate_ms_var.get().strip() if hasattr(self, "note_gate_ms_var") else "120",
+                    "dry_run_fallback": bool(self.dry_run_fallback_var.get()) if hasattr(self, "dry_run_fallback_var") else False,
+                },
+                "modifiers": modifiers,
+                "dsp_chain": list(self.dsp_chain),
+            }
+        return {
+            "source_mode": "dsp",
+            "voice_id": "synapsdsp_voice",
+            "module": mod,
+            "preset": self.dsp_preset_var.get().strip(),
+            "params": {k: float(v.get()) for k, v in self.dsp_param_vars.items() if self._is_float(v.get())},
+            "modifiers": modifiers,
+            "dsp_chain": list(self.dsp_chain),
+        }
+    @staticmethod
+    def _is_float(val: str) -> bool:
+        try:
+            float(val)
+            return True
+        except Exception:
+            return False
+    @staticmethod
+    def _norm_param_key(name: str) -> str:
+        s = re.sub(r"[^a-z0-9]+", "_", str(name).strip().lower()).strip("_")
+        return s
+
+    def _chain_on_select(self, *_args) -> None:
+        if not hasattr(self, "dsp_chain_listbox"):
+            return
+        sel = self.dsp_chain_listbox.curselection()
+        if not sel:
+            self._dsp_chain_selected_idx = None
+            return
+        idx = sel[0]
+        if idx >= len(self.dsp_chain):
+            return
+        self._dsp_chain_selected_idx = idx
+        item = self.dsp_chain[idx]
+        eff = str(item.get("module", "")).strip()
+        entry = self.dsp_catalog.get(eff, {})
+        presets = list(entry.get("presets", {}).keys())
+        if hasattr(self, "dsp_chain_slot_preset_combo"):
+            self.dsp_chain_slot_preset_combo["values"] = presets
+        cur_preset = str(item.get("preset", "") or "")
+        self.dsp_chain_slot_preset_var.set(cur_preset if cur_preset in presets else (presets[0] if presets else ""))
+
+        specs = entry.get("params", [])
+        cur_params = item.get("params") if isinstance(item.get("params"), dict) else {}
+        if not hasattr(self, "dsp_chain_params_frame"):
+            return
+        for child in self.dsp_chain_params_frame.winfo_children():
+            child.destroy()
+        self.dsp_chain_param_vars.clear()
+
+        seen_norm: set[str] = set()
+        ordered: list[tuple[str, str, object]] = []
+        spec_map: dict[str, dict] = {}
+
+        for s in specs:
+            if not isinstance(s, dict) or not s.get("name"):
+                continue
+            raw_name = str(s["name"])
+            norm = self._norm_param_key(raw_name)
+            spec_map[norm] = s
+            if norm and norm not in seen_norm:
+                seen_norm.add(norm)
+                ordered.append((norm, raw_name, s.get("default", 0.0)))
+
+        for k, v in cur_params.items():
+            raw_name = str(k)
+            norm = self._norm_param_key(raw_name)
+            if not norm:
+                continue
+            if norm not in seen_norm:
+                seen_norm.add(norm)
+                ordered.append((norm, raw_name, v))
+
+        for i, (norm_key, label_name, default_val) in enumerate(ordered[:16]):
+            val = cur_params.get(norm_key, cur_params.get(label_name, default_val))
+            var = tk.StringVar(value=str(val))
+            var.trace_add("write", lambda *_a, k=norm_key, v=var: self._chain_param_write(k, v))
+            self.dsp_chain_param_vars[norm_key] = var
+            r, c = divmod(i, 2)
+            ttk.Label(self.dsp_chain_params_frame, text=label_name, width=12).grid(row=r, column=c * 2, sticky="w", padx=(0, 2), pady=1)
+            ttk.Entry(self.dsp_chain_params_frame, textvariable=var, width=8).grid(row=r, column=c * 2 + 1, sticky="w", padx=(0, 6), pady=1)
+    def _chain_param_write(self, key: str, var: tk.StringVar) -> None:
+        idx = self._dsp_chain_selected_idx
+        if idx is None or idx >= len(self.dsp_chain):
+            return
+        item = self.dsp_chain[idx]
+        params = item.setdefault("params", {})
+        raw = var.get().strip()
+        if self._is_float(raw):
+            params[key] = float(raw)
+
+    def _chain_apply_slot_preset(self, *_args) -> None:
+        idx = self._dsp_chain_selected_idx
+        if idx is None or idx >= len(self.dsp_chain):
+            return
+        item = self.dsp_chain[idx]
+        eff = str(item.get("module", "")).strip()
+        pname = self.dsp_chain_slot_preset_var.get().strip()
+        item["preset"] = pname
+        preset = self.dsp_catalog.get(eff, {}).get("presets", {}).get(pname, {})
+        pvals = preset.get("params", preset) if isinstance(preset, dict) else {}
+        if isinstance(pvals, dict):
+            item["params"] = {str(k): float(v) for k, v in pvals.items() if self._is_float(str(v))}
+        self._chain_refresh()
+        self.dsp_chain_listbox.selection_set(idx)
+        self._chain_on_select()
+
+    # === SYNAPS_DSP_GUI_METHODS_END ===
+
 def main() -> None:
     project_dir = Path(__file__).resolve().parent.parent
     app = SynapsSampleGUI(project_dir)
@@ -997,6 +1500,8 @@ def _synaps_play_preview(midi_note: int, gui_obj=None) -> None:
     except Exception as exc:
         if gui_obj is not None and hasattr(gui_obj, "_append_log"):
             gui_obj._append_log(f"Vorschau-Fehler ({player}): {exc}")
+
+
 
 if __name__ == "__main__":
     main()

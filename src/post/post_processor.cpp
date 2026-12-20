@@ -330,6 +330,9 @@ int run_post_process(const std::string& raw_run_dir_str,
     const double target_peak_dbfs = proc_cfg.contains("normalization") ? proc_cfg["normalization"].value("target_peak_dbfs", -1.0) : -1.0;
     const double target_rms_dbfs = proc_cfg.contains("normalization") ? proc_cfg["normalization"].value("target_rms_dbfs", -14.0) : -14.0;
     const double max_peak_dbfs = proc_cfg.contains("normalization") ? proc_cfg["normalization"].value("max_peak_dbfs", -1.0) : -1.0;
+    const double max_rms_gain_db = proc_cfg.contains("normalization") ? proc_cfg["normalization"].value("max_rms_gain_db", 6.0) : 6.0;
+    const double max_rms_gain_lin = std::pow(10.0, max_rms_gain_db / 20.0);
+    const bool oneshot_peak_fallback = proc_cfg.contains("normalization") ? proc_cfg["normalization"].value("oneshot_peak_fallback", true) : true;
 
     const double thresh_lin = std::pow(10.0, thresh_dbfs / 20.0);
 
@@ -425,10 +428,17 @@ int run_post_process(const std::string& raw_run_dir_str,
                 max_abs = std::max(max_abs, std::abs(d));
             }
             const double rms = trimmed.empty() ? 0.0 : std::sqrt(sum_sq / static_cast<double>(trimmed.size()));
-            if (rms > 1e-12 && max_abs > 1e-12) {
+            const bool is_oneshot = oneshot_peak_fallback && (sample_id.find("_dt_") != std::string::npos);
+            if (is_oneshot && max_abs > 1e-12) {
+                const double peak_target_lin = std::pow(10.0, target_peak_dbfs / 20.0);
+                const float fgain = static_cast<float>(peak_target_lin / max_abs);
+                for (float& s : trimmed) {
+                    s *= fgain;
+                }
+            } else if (rms > 1e-12 && max_abs > 1e-12) {
                 const double target_rms_lin = std::pow(10.0, target_rms_dbfs / 20.0);
                 const double ceiling_lin = std::pow(10.0, max_peak_dbfs / 20.0);
-                double gain = target_rms_lin / rms;
+                double gain = std::min(target_rms_lin / rms, max_rms_gain_lin);
                 if (max_abs * gain > ceiling_lin) {
                     gain = ceiling_lin / max_abs;
                 }

@@ -1,23 +1,41 @@
 {
-  "run_id": "2026-12-13_gui-session_r06",
+  "run_id": "2026-12-20_gui-session_r01",
   "output_root": "./01_raw",
   "seed": 4201,
   "seed_mode": "per_step",
   "item_count": 6,
   "abort_on_error": false,
-  "voice_id": "bass_synth_voice",
+  "voice_id": "synapsdsp_voice",
   "voice_params": {
     "duration_sec": 0.35,
     "start_freq_hz": 110.0,
     "end_freq_hz": 45.0,
-    "gain": 0.72
+    "gain": 0.72,
+    "module": "dub_chord",
+    "note": 36,
+    "velocity": 115,
+    "preset": "05_regennasser_pflaster_dub",
+    "params": {
+      "Root Hz": 82.0,
+      "Chord Mode": 1.0,
+      "Detune": 0.32,
+      "Cutoff Hz": 1450.0,
+      "Reso": 0.38,
+      "Env Amt": 0.65,
+      "Decay ms": 260.0,
+      "Drive": 0.45,
+      "Echo FB": 0.46,
+      "Echo Time": 0.45,
+      "Stereo W": 0.76,
+      "Level": 0.74
+    }
   },
   "modifiers": [
     {
-      "id": "drive_modifier",
+      "id": "synapsdsp_modifier",
       "params": {
-        "drive": 1.5,
-        "dry_wet": 0.75
+        "preset": "01_svf_lp",
+        "module": "chain_filter"
       }
     }
   ],
@@ -39,5 +57,12 @@
       55,
       60
     ]
-  }
+  },
+  "dsp_chain": [
+    {
+      "module": "chain_filter",
+      "preset": "01_svf_lp",
+      "params": {}
+    }
+  ]
 }
