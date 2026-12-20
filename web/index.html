@@ -571,7 +571,15 @@
       const sel = document.getElementById('preset_select');
       if (!sel) return;
       const target = preferredName || activeConfig || names[0] || 'gui_job.json';
-      sel.innerHTML = names.map(n => `<option value="${n}">${n.startsWith('presets/') ? '[preset] ' + n.slice(8) : n}</option>`).join('');
+      const coreNames = ['gui_job.json', 'gui_export.json', 'example_job.json', 'example_proc.json', 'example_export.json'];
+      const presetItems = names.filter(n => n.startsWith('presets/'));
+      const coreItems = names.filter(n => coreNames.includes(n));
+      const otherItems = names.filter(n => !n.startsWith('presets/') && !coreNames.includes(n));
+      const opts = (arr, prefix='') => arr.map(n => `<option value="${n}">${prefix}${n.replace(/^presets\//, '')}</option>`).join('');
+      sel.innerHTML =
+        `<optgroup label="Session Presets">${opts(presetItems)}</optgroup>` +
+        `<optgroup label="Core Configs">${opts(coreItems)}</optgroup>` +
+        '';
       if (names.includes(target)) sel.value = target;
     }
 
