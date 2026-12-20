@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>SynapsLabs // synapsSAMPLE Console v3</title>
+  <title>SynapsLabs // synapsSAMPLE Console v3.1</title>
   <style>
     :root {
       --bg: #070b14; --panel: #0d1526; --panel-2: #121c33; --line: #23355c;
@@ -16,26 +16,32 @@
     .brand { font-weight: 700; color: var(--warn); letter-spacing: .08em; }
     .brand span { color: var(--accent); }
     .tabs, .actions { display: flex; gap: 6px; flex-wrap: wrap; }
-    button { border: 1px solid var(--line); border-radius: 5px; padding: 7px 11px; font-family: inherit; font-size: 12px; font-weight: 600; cursor: pointer; color: var(--text); background: var(--panel-2); }
+    button { border: 1px solid var(--line); border-radius: 5px; padding: 6px 10px; font-family: inherit; font-size: 12px; font-weight: 600; cursor: pointer; color: var(--text); background: var(--panel-2); }
     button.active, button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
     button.mag { background: #500724; border-color: var(--accent); }
-    main { max-width: 1400px; margin: 0 auto; padding: 14px; display: grid; gap: 12px; }
+    main { max-width: 1440px; margin: 0 auto; padding: 14px; display: grid; gap: 12px; }
     .panel { display: none; gap: 12px; }
     .panel.active { display: grid; }
-    .two-col { grid-template-columns: 1.25fr 0.95fr; }
-    @media (max-width: 1020px) { .two-col { grid-template-columns: 1fr; } }
+    .two-col { grid-template-columns: 1.3fr 0.9fr; }
+    @media (max-width: 1040px) { .two-col { grid-template-columns: 1fr; } }
     .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
-    h2 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--accent-2); }
+    h2 { margin: 10px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--accent-2); }
+    h2:first-child { margin-top: 0; }
     .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
     @media (max-width: 720px) { .grid { grid-template-columns: 1fr 1fr; } }
     label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--muted); }
     input, select, textarea { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 6px 8px; font-family: inherit; font-size: 12px; }
     textarea { min-height: 300px; width: 100%; }
     .checks { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-top: 8px; font-size: 12px; }
-    .kb { display: grid; grid-template-columns: repeat(24, 1fr); gap: 2px; margin-top: 6px; }
-    .key { height: 26px; font-size: 9px; padding: 0; border-radius: 3px; }
-    .key.sel { background: var(--accent); color: #fff; border-color: var(--warn); }
-    pre { margin: 8px 0 0; padding: 10px; border-radius: 6px; background: #050811; border: 1px solid var(--line); color: var(--warn); font-size: 11px; overflow: auto; max-height: 320px; white-space: pre-wrap; word-break: break-word; }
+    .piano-wrap { background: #050811; border: 1px solid var(--line); border-radius: 6px; padding: 8px; overflow-x: auto; }
+    .piano-svg { width: 100%; min-width: 680px; height: 96px; display: block; user-select: none; }
+    .white-key { fill: #dbe7ff; stroke: #0d1526; stroke-width: 1.5; cursor: pointer; }
+    .white-key.sel { fill: #ff2a85; }
+    .white-key.root { stroke: #fff3a1; stroke-width: 3; }
+    .black-key { fill: #0d1526; stroke: #38bdf8; stroke-width: 1; cursor: pointer; }
+    .black-key.sel { fill: #ff2a85; }
+    .black-key.root { stroke: #fff3a1; stroke-width: 2.5; }
+    pre { margin: 8px 0 0; padding: 10px; border-radius: 6px; background: #050811; border: 1px solid var(--line); color: var(--warn); font-size: 11px; overflow: auto; max-height: 300px; white-space: pre-wrap; word-break: break-word; }
     table { width: 100%; border-collapse: collapse; font-size: 11px; }
     th, td { padding: 5px; border-bottom: 1px solid var(--line); text-align: left; }
     .badge { padding: 2px 6px; border-radius: 4px; font-size: 10px; }
@@ -46,7 +52,7 @@
 </head>
 <body>
   <header>
-    <div class="brand">SYNAPSLABS <span>//</span> synapsSAMPLE v3</div>
+    <div class="brand">SYNAPSLABS <span>//</span> synapsSAMPLE v3.1</div>
     <div class="tabs">
       <button class="tab active" data-tab="pipeline">Pipeline &amp; DSP</button>
       <button class="tab" data-tab="library">Raw / Proc / Exports</button>
@@ -57,23 +63,16 @@
   <main>
     <section id="tab-pipeline" class="panel active two-col">
       <div class="card">
-        <h2>Run, Voice, DSP Chain, Sweep &amp; Export Targets</h2>
+        <h2>Run, Voice &amp; Audio</h2>
         <div class="grid">
           <label>Run ID <input id="run_id" value="2026-12-20_gui-session_r01" /></label>
           <label>Pack ID <input id="pack_id" value="2026-12-20_gui-session_r01_p01" /></label>
-          <label>Source Mode
-            <select id="source_mode">
-              <option value="dsp" selected>Intern (synapsDSP)</option>
-              <option value="hardware">Extern (Hardware Capture)</option>
-            </select>
-          </label>
+          <label>Source Mode <select id="source_mode"><option value="dsp" selected>Intern (synapsDSP)</option><option value="hardware">Extern (Hardware Capture)</option></select></label>
+          <label>DSP Module <select id="dsp_module"></select></label>
+          <label>DSP Preset <select id="dsp_preset"></select></label>
           <label>Seed <input id="seed" type="number" value="4201" /></label>
-          <label>Seed Mode
-            <select id="seed_mode"><option value="per_step" selected>per_step</option><option value="fixed">fixed</option></select>
-          </label>
+          <label>Seed Mode <select id="seed_mode"><option value="per_step" selected>per_step</option><option value="fixed">fixed</option></select></label>
           <label>Item Count <input id="item_count" type="number" value="6" /></label>
-          <label>DSP Module <input id="dsp_module" value="dub_chord" /></label>
-          <label>DSP Preset <input id="dsp_preset" value="05_regennasser_pflaster_dub" /></label>
           <label>Note <input id="note" type="number" value="36" /></label>
           <label>Velocity <input id="velocity" type="number" value="115" /></label>
           <label>Duration (s) <input id="duration_sec" type="number" step="0.05" value="0.35" /></label>
@@ -90,30 +89,39 @@
           <label>Sweep Target <input id="sweep_target" value="voice_params.start_freq_hz" /></label>
           <label style="grid-column:span 2">Sweep Values <input id="sweep_values" value="36,40,43,48,55,60" /></label>
           <label>Dedup Mode <select id="dedup_mode"><option value="block">block</option><option value="warn">warn</option><option value="off">off</option></select></label>
-          <label>Ignore Pack <input id="ignore_pack" placeholder="optional" /></label>
-          <label>Job JSON <input id="job_config" value="gui_job.json" /></label>
-          <label>Proc JSON <input id="proc_config" value="example_proc.json" /></label>
-          <label>Export JSON <input id="export_config" value="gui_export.json" /></label>
         </div>
+
+        <h2>DSP Chain / Modifiers</h2>
+        <div class="actions" style="margin-top:0;margin-bottom:6px">
+          <select id="chain_module"></select>
+          <select id="chain_preset"></select>
+          <button onclick="chainAdd()">+</button>
+          <button onclick="chainRemove()">-</button>
+          <button onclick="chainMove(-1)">↑</button>
+          <button onclick="chainMove(1)">↓</button>
+        </div>
+        <table><thead><tr><th>#</th><th>Module</th><th>Preset</th><th>Action</th></tr></thead><tbody id="chain_rows"></tbody></table>
 
         <div class="checks">
           <label style="flex-direction:row;align-items:center;gap:4px"><input type="checkbox" id="target_mpc" checked /> MPC X</label>
           <label style="flex-direction:row;align-items:center;gap:4px"><input type="checkbox" id="target_ableton" checked /> Ableton Live</label>
           <label style="flex-direction:row;align-items:center;gap:4px"><input type="checkbox" id="include_warn" checked /> Include Warn</label>
           <label style="flex-direction:row;align-items:center;gap:4px"><input type="checkbox" id="abort_on_error" /> Abort on Error</label>
-          <label style="flex-direction:row;align-items:center;gap:4px"><input type="checkbox" id="sweep_enabled" checked /> Sweep aktiv</label>
         </div>
 
-        <h2 style="margin-top:12px">Keyboard (MIDI 36..59 -> Sweep / Range)</h2>
-        <div class="kb" id="kb"></div>
+        <h2>Grafisches Keyboard (MIDI 36..59)</h2>
+        <div class="piano-wrap">
+          <svg id="piano" class="piano-svg" viewBox="0 0 840 96"></svg>
+        </div>
         <div class="actions">
-          <button onclick="clearKeys()">Alle loeschen</button>
+          <button onclick="clearKeys()">Alle löschen</button>
           <button onclick="keysToSweep()">Auswahl -&gt; Sweep Values</button>
+          <button onclick="keysToRange()">Min..Max -&gt; Key Range</button>
           <button onclick="bumpRunId()">Neue Run-ID</button>
           <button onclick="applyFormToConfigs()">In JSON übernehmen &amp; speichern</button>
         </div>
 
-        <div class="actions" style="margin-top:12px">
+        <div class="actions">
           <button onclick="runAction('run')">CLI: run</button>
           <button onclick="runAction('post')">CLI: post</button>
           <button onclick="runAction('export')">CLI: export</button>
@@ -126,10 +134,7 @@
 
       <div class="card">
         <h2>Jobs &amp; Live-Log</h2>
-        <table>
-          <thead><tr><th>ID</th><th>Action</th><th>Status</th><th>RC</th><th>Log</th></tr></thead>
-          <tbody id="jobs"></tbody>
-        </table>
+        <table><thead><tr><th>ID</th><th>Action</th><th>Status</th><th>RC</th><th>Log</th></tr></thead><tbody id="jobs"></tbody></table>
         <pre id="log">Wähle einen Job aus.</pre>
       </div>
     </section>
@@ -156,10 +161,7 @@
         <h2>Config-Editor (/opt/synapsSAMPLE/config)</h2>
         <div class="actions" id="cfg_buttons" style="margin-top:0;margin-bottom:8px"></div>
         <textarea id="cfg_editor"></textarea>
-        <div class="actions">
-          <button class="primary" onclick="saveConfig()">JSON speichern</button>
-          <button onclick="openConfig('gui_job.json')">Job laden</button>
-        </div>
+        <div class="actions"><button class="primary" onclick="saveConfig()">JSON speichern</button></div>
         <pre id="cfg_status">Bereit.</pre>
       </div>
     </section>
@@ -182,7 +184,12 @@
   </main>
 
   <script>
-    let activeJobId = null, activeConfig = "gui_job.json";
+    const NOTE_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+    const BLACK_PC = new Set([1,3,6,8,10]);
+    let activeJobId = null, activeConfig = 'gui_job.json';
+    let dspModules = {};
+    let chain = [{module:'chain_filter', preset:'01_svf_lp', params:{}}];
+    let selectedChainIdx = 0;
     const selectedKeys = new Set([36,40,43,48,55]);
 
     document.querySelectorAll('.tab').forEach(btn => btn.addEventListener('click', () => {
@@ -192,19 +199,47 @@
       document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
     }));
 
-    function renderKb() {
-      const el = document.getElementById('kb');
-      el.innerHTML = '';
-      for (let m = 36; m < 60; m++) {
-        const b = document.createElement('button');
-        b.className = 'key' + (selectedKeys.has(m) ? ' sel' : '');
-        b.textContent = m;
-        b.onclick = () => { selectedKeys.has(m) ? selectedKeys.delete(m) : selectedKeys.add(m); renderKb(); };
-        el.appendChild(b);
+    function midiToName(m) { return NOTE_NAMES[m % 12] + (Math.floor(m / 12) - 1); }
+
+    function renderPiano() {
+      const svg = document.getElementById('piano');
+      const start = 36, end = 60;
+      const whites = [];
+      for (let m = start; m < end; m++) if (!BLACK_PC.has(m % 12)) whites.push(m);
+      const ww = 840 / whites.length;
+      const rootMidi = 48;
+      let html = '';
+      whites.forEach((m, i) => {
+        const x = i * ww;
+        const cls = ['white-key', selectedKeys.has(m)?'sel':'', m===rootMidi?'root':''].join(' ');
+        html += `<rect class="${cls}" x="${x.toFixed(1)}" y="2" width="${(ww-1).toFixed(1)}" height="88" rx="2" onclick="toggleKey(${m})" />`;
+        html += `<text x="${(x+ww/2).toFixed(1)}" y="82" text-anchor="middle" font-size="9" fill="#070b14">${midiToName(m)}</text>`;
+      });
+      whites.forEach((m, i) => {
+        const cand = m + 1;
+        if (cand < end && BLACK_PC.has(cand % 12)) {
+          const x = (i + 1) * ww - ww * 0.32;
+          const cls = ['black-key', selectedKeys.has(cand)?'sel':'', cand===rootMidi?'root':''].join(' ');
+          html += `<rect class="${cls}" x="${x.toFixed(1)}" y="2" width="${(ww*0.64).toFixed(1)}" height="54" rx="2" onclick="toggleKey(${cand})" />`;
+        }
+      });
+      svg.innerHTML = html;
+    }
+
+    function toggleKey(m) {
+      selectedKeys.has(m) ? selectedKeys.delete(m) : selectedKeys.add(m);
+      document.getElementById('note').value = m;
+      renderPiano();
+    }
+    function clearKeys() { selectedKeys.clear(); renderPiano(); }
+    function keysToSweep() { document.getElementById('sweep_values').value = [...selectedKeys].sort((a,b)=>a-b).join(','); }
+    function keysToRange() {
+      const s = [...selectedKeys].sort((a,b)=>a-b);
+      if (s.length) {
+        document.getElementById('key_range').value = `${midiToName(s[0])}..${midiToName(s[s.length-1])}`;
+        document.getElementById('root_note').value = midiToName(s[0]);
       }
     }
-    function clearKeys() { selectedKeys.clear(); renderKb(); }
-    function keysToSweep() { document.getElementById('sweep_values').value = [...selectedKeys].sort((a,b)=>a-b).join(','); }
     function bumpRunId() {
       const d = new Date().toISOString().slice(0,10);
       const r = 'r' + String(Math.floor(Math.random()*90+10));
@@ -212,18 +247,58 @@
       document.getElementById('pack_id').value = `${d}_gui-session_${r}_p01`;
     }
 
+    function fillPresetSelect(modSel, preSel) {
+      const mod = modSel.value;
+      const presets = (dspModules[mod] && dspModules[mod].presets) || ['default'];
+      preSel.innerHTML = presets.map(p => `<option value="${p}">${p}</option>`).join('');
+    }
+
+    function renderChain() {
+      document.getElementById('chain_rows').innerHTML = chain.map((c, i) => `
+        <tr style="${i===selectedChainIdx?'background:rgba(255,42,133,.14)':''}">
+          <td>${i+1}</td><td>${c.module}</td><td>${c.preset}</td>
+          <td><button onclick="selectedChainIdx=${i};renderChain()">Select</button></td>
+        </tr>
+      `).join('');
+    }
+    function chainAdd() {
+      chain.push({module: document.getElementById('chain_module').value, preset: document.getElementById('chain_preset').value, params:{}});
+      selectedChainIdx = chain.length - 1;
+      renderChain();
+    }
+    function chainRemove() { if (chain.length > 0) { chain.splice(selectedChainIdx, 1); selectedChainIdx = Math.max(0, chain.length-1); renderChain(); } }
+    function chainMove(d) {
+      const j = selectedChainIdx + d;
+      if (j < 0 || j >= chain.length) return;
+      [chain[selectedChainIdx], chain[j]] = [chain[j], chain[selectedChainIdx]];
+      selectedChainIdx = j;
+      renderChain();
+    }
+
+    async function loadDspCatalog() {
+      const data = await (await fetch('/api/dsp/catalog')).json();
+      dspModules = data.modules || {};
+      const mods = Object.keys(dspModules);
+      for (const id of ['dsp_module', 'chain_module']) {
+        const sel = document.getElementById(id);
+        sel.innerHTML = mods.map(m => `<option value="${m}">${m}</option>`).join('');
+      }
+      document.getElementById('dsp_module').onchange = () => fillPresetSelect(document.getElementById('dsp_module'), document.getElementById('dsp_preset'));
+      document.getElementById('chain_module').onchange = () => fillPresetSelect(document.getElementById('chain_module'), document.getElementById('chain_preset'));
+      fillPresetSelect(document.getElementById('dsp_module'), document.getElementById('dsp_preset'));
+      fillPresetSelect(document.getElementById('chain_module'), document.getElementById('chain_preset'));
+    }
+
     function reqPayload(action='pipeline') {
-      const ign = document.getElementById('ignore_pack').value.trim();
       return {
         action,
         run_id: document.getElementById('run_id').value.trim(),
         pack_id: document.getElementById('pack_id').value.trim(),
-        job_config: document.getElementById('job_config').value.trim(),
-        proc_config: document.getElementById('proc_config').value.trim(),
-        export_config: document.getElementById('export_config').value.trim(),
+        job_config: 'gui_job.json',
+        proc_config: 'example_proc.json',
+        export_config: 'gui_export.json',
         abort_on_error: document.getElementById('abort_on_error').checked,
         dedup_mode: document.getElementById('dedup_mode').value,
-        ignore_pack: ign || null,
       };
     }
 
@@ -244,15 +319,18 @@
           channels: Number(document.getElementById('channels').value || 2),
           block_size: Number(document.getElementById('block_size').value || 256),
         };
-        job.voice_params = job.voice_params || {};
-        job.voice_params.module = document.getElementById('dsp_module').value.trim();
-        job.voice_params.preset = document.getElementById('dsp_preset').value.trim();
-        job.voice_params.note = Number(document.getElementById('note').value || 36);
-        job.voice_params.velocity = Number(document.getElementById('velocity').value || 115);
-        job.voice_params.duration_sec = Number(document.getElementById('duration_sec').value || 0.35);
-        job.voice_params.start_freq_hz = Number(document.getElementById('start_freq_hz').value || 110);
-        job.voice_params.end_freq_hz = Number(document.getElementById('end_freq_hz').value || 45);
-        job.voice_params.gain = Number(document.getElementById('gain').value || 0.72);
+        job.voice_params = Object.assign(job.voice_params || {}, {
+          module: document.getElementById('dsp_module').value,
+          preset: document.getElementById('dsp_preset').value,
+          note: Number(document.getElementById('note').value || 36),
+          velocity: Number(document.getElementById('velocity').value || 115),
+          duration_sec: Number(document.getElementById('duration_sec').value || 0.35),
+          start_freq_hz: Number(document.getElementById('start_freq_hz').value || 110),
+          end_freq_hz: Number(document.getElementById('end_freq_hz').value || 45),
+          gain: Number(document.getElementById('gain').value || 0.72),
+        });
+        job.dsp_chain = chain;
+        job.modifiers = chain.map(c => ({id:'synapsdsp_modifier', params:{module:c.module, preset:c.preset, ...c.params}}));
         job.sweep = {
           target: document.getElementById('sweep_target').value.trim(),
           values: document.getElementById('sweep_values').value.split(',').map(s=>Number(s.trim())).filter(n=>!Number.isNaN(n)),
@@ -274,14 +352,13 @@
         await fetch('/api/configs/gui_export.json', { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name:'gui_export.json', content: JSON.stringify(exp, null, 2)}) });
       }
       await loadConfigs();
-      document.getElementById('preview').textContent = 'gui_job.json & gui_export.json aktualisiert.';
+      document.getElementById('preview').textContent = 'gui_job.json (inkl. dsp_chain) & gui_export.json gespeichert.';
     }
 
     async function previewCmd() {
       const r = await fetch('/api/preview-command', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(reqPayload('pipeline')) });
       document.getElementById('preview').textContent = (await r.json()).command;
     }
-
     async function runAction(action) {
       const r = await fetch('/api/jobs', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(reqPayload(action)) });
       const d = await r.json();
@@ -289,13 +366,11 @@
       await refreshAll();
       await loadLog(d.id);
     }
-
     async function loadLog(id) {
       activeJobId = id;
       const r = await fetch(`/api/jobs/${encodeURIComponent(id)}/log`);
       if (r.ok) document.getElementById('log').textContent = (await r.json()).log || '(leer)';
     }
-
     async function loadStage(stage) {
       const items = await (await fetch(`/api/library/${stage}`)).json();
       document.getElementById('files').innerHTML = items.map(it => {
@@ -306,7 +381,6 @@
     }
     function playWav(url) { const p = document.getElementById('player'); p.src = url; p.play().catch(()=>{}); }
     async function viewText(url) { document.getElementById('file_preview').textContent = await (await fetch(url)).text(); }
-
     async function loadConfigs() {
       const names = await (await fetch('/api/configs')).json();
       document.getElementById('cfg_buttons').innerHTML = names.map(n => `<button onclick="openConfig('${n}')">${n}</button>`).join('');
@@ -326,17 +400,23 @@
       const r = await fetch('/api/registry/sync', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({pack_id: packId}) });
       document.getElementById('reg_out').textContent = JSON.stringify(await r.json(), null, 2);
     }
-
     async function refreshAll() {
       const jobs = await (await fetch('/api/jobs')).json();
-      document.getElementById('jobs').innerHTML = jobs.map(j => `<tr><td>${j.id}</td><td>${j.action}</td><td><span class="badge ${j.status}">${j.status}</span></td><td>${j.exit_code ?? '-'}</td><td><button onclick="loadLog('${j.id}')">Log</button></td></tr>`).join('');
+      document.getElementById('jobs').innerHTML = jobs.map(j => `<tr><td>${j.id}</td><td>${j.action || 'legacy'}</td><td><span class="badge ${j.status}">${j.status}</span></td><td>${j.exit_code ?? '-'}</td><td><button onclick="loadLog('${j.id}')">Log</button></td></tr>`).join('');
       const ex = await (await fetch('/api/exports')).json();
       document.getElementById('exports').innerHTML = ex.map(e => `<tr><td>${e.pack_id}</td><td>${e.wav_count}</td><td><button onclick="runDedup('${e.pack_id}')">Dedup</button></td><td><button onclick="runSync('${e.pack_id}')">Sync</button></td></tr>`).join('');
       if (activeJobId) await loadLog(activeJobId);
     }
 
-    renderKb(); refreshAll(); loadConfigs(); loadStage('exports');
-    setInterval(refreshAll, 3000);
+    (async () => {
+      renderPiano();
+      renderChain();
+      await loadDspCatalog();
+      await loadConfigs();
+      await loadStage('exports');
+      await refreshAll();
+      setInterval(refreshAll, 3000);
+    })();
   </script>
 </body>
 </html>

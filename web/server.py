@@ -26,15 +26,22 @@ DB_PATH = Path(os.environ.get("SYNAPS_SAMPLE_JOBS_DB", str(APP_ROOT / "data" / "
 DEDUP_SCRIPT = APP_ROOT / "tools" / "check_dedup_pg.py"
 SYNC_SCRIPT = APP_ROOT / "tools" / "sync_release_pg.py"
 
+DSP_CANDIDATE_DIRS = [
+    Path(os.environ.get("SYNAPS_DSP_MODULES_DIR", "/opt/synapsDSP/modules")),
+    Path("/opt/synapsSAMPLE/presets"),
+    Path("/opt/synaps-sample/profiles"),
+    APP_ROOT / "config",
+]
+
 for d in (RAW_DIR, PROC_DIR, OUT_DIR, STAGING_DIR, CONFIG_DIR, DB_PATH.parent):
     d.mkdir(parents=True, exist_ok=True)
 
-app = FastAPI(title="SynapsLabs synapsSAMPLE Web Console", version="3.0.0")
+app = FastAPI(title="SynapsLabs synapsSAMPLE Web Console", version="3.1.0")
 _LOCK = threading.Lock()
 
 
 class PipelineRequest(BaseModel):
-    action: str = Field(default="pipeline")  # run | post | export | resume | schema | summary | pipeline | build
+    action: str = Field(default="pipeline")
     run_id: str = Field(default="2026-12-20_gui-session_r01")
     pack_id: str = Field(default="2026-12-20_gui-session_r01_p01")
     job_config: str = Field(default="gui_job.json")
@@ -84,10 +91,39 @@ def _init_db() -> None:
             )
             """
         )
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(jobs)").fetchall()}
+        if "action" not in cols:
+            conn.execute("ALTER TABLE jobs ADD COLUMN action TEXT NOT NULL DEFAULT 'pipeline'")
         conn.commit()
 
 
 _init_db()
+
+
+def _discover_dsp_catalog() -> dict[str, dict[str, Any]]:
+    catalog: dict[str, dict[str, Any]] = {
+        "dub_chord": {"presets": ["05_regennasser_pflaster_dub", "01_deep_chord", "02_tape_wash"], "params": {}},
+        "chain_filter": {"presets": ["01_svf_lp", "02_svf_hp", "03_svf_bp"], "params": {}},
+        "spacedrone": {"presets": ["default"], "params": {}},
+        "subterranea": {"presets": ["default"], "params": {}},
+        "mycelium": {"presets": ["default"], "params": {}},
+    }
+    for base in DSP_CANDIDATE_DIRS:
+        if not base.exists():
+            continue
+        for p in sorted(base.rglob("*.json")):
+            try:
+                data = json.loads(p.read_text(encoding="utf-8"))
+            except Exception:
+                continue
+            mod = str(data.get("module") or p.parent.name or p.stem)
+            entry = catalog.setdefault(mod, {"presets": [], "params": {}})
+            preset_name = str(data.get("preset") or data.get("name") or p.stem)
+            if preset_name not in entry["presets"]:
+                entry["presets"].append(preset_name)
+            if isinstance(data.get("params"), dict):
+                entry["params"].update(data["params"])
+    return catalog
 
 
 def _resolve_cfg(name: str) -> Path:
@@ -97,8 +133,7 @@ def _resolve_cfg(name: str) -> Path:
     cand = CONFIG_DIR / p.name
     if cand.exists():
         return cand
-    cand2 = APP_ROOT / name
-    return cand2
+    return APP_ROOT / name
 
 
 def _build_commands(req: PipelineRequest) -> list[list[str]]:
@@ -149,21 +184,13 @@ def _run_worker(job_id: str, cmds: list[list[str]], log_path: Path, abort_on_err
         with _db() as conn:
             conn.execute("UPDATE jobs SET status = ? WHERE id = ?", ("running", job_id))
             conn.commit()
-
     rc = 0
     try:
         with log_path.open("w", encoding="utf-8") as lf:
             for idx, args in enumerate(cmds, 1):
                 lf.write(f"[{_now_iso()}] STEP {idx}/{len(cmds)}: {' '.join(args)}\n")
                 lf.flush()
-                proc = subprocess.Popen(
-                    args,
-                    cwd=str(APP_ROOT),
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.STDOUT,
-                    text=True,
-                    bufsize=1,
-                )
+                proc = subprocess.Popen(args, cwd=str(APP_ROOT), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
                 assert proc.stdout is not None
                 for line in proc.stdout:
                     lf.write(line)
@@ -175,11 +202,9 @@ def _run_worker(job_id: str, cmds: list[list[str]], log_path: Path, abort_on_err
                     if abort_on_error or len(cmds) == 1:
                         break
     except Exception as exc:
-        lf_err = f"\n[{_now_iso()}] ERROR {exc}\n"
         with log_path.open("a", encoding="utf-8") as lf:
-            lf.write(lf_err)
+            lf.write(f"\n[{_now_iso()}] ERROR {exc}\n")
         rc = 1
-
     status = "completed" if rc == 0 else "failed"
     with _LOCK:
         with _db() as conn:
@@ -214,21 +239,23 @@ def health() -> dict[str, Any]:
     }
 
 
-@app.get("/api/schema")
-def get_schema() -> dict[str, Any]:
-    if not CPP_CLI.exists():
-        raise HTTPException(status_code=500, detail="synapssample_cli missing")
-    res = subprocess.run([str(CPP_CLI), "schema"], cwd=str(APP_ROOT), capture_output=True, text=True, timeout=15)
-    if res.returncode != 0:
-        raise HTTPException(status_code=500, detail=res.stderr or res.stdout)
-    return json.loads(res.stdout)
+@app.get("/api/dsp/catalog")
+def dsp_catalog() -> dict[str, Any]:
+    schema_mods: list[dict[str, Any]] = []
+    if CPP_CLI.exists():
+        res = subprocess.run([str(CPP_CLI), "schema"], cwd=str(APP_ROOT), capture_output=True, text=True, timeout=15)
+        if res.returncode == 0:
+            try:
+                schema_mods = json.loads(res.stdout).get("modifiers", [])
+            except Exception:
+                schema_mods = []
+    return {"modules": _discover_dsp_catalog(), "cli_modifiers": schema_mods}
 
 
 @app.post("/api/preview-command")
 def preview_command(req: PipelineRequest) -> dict[str, Any]:
     cmds = _build_commands(req)
-    joined = " && ".join(" ".join(c) for c in cmds)
-    return {"command": joined, "commands": cmds}
+    return {"command": " && ".join(" ".join(c) for c in cmds), "commands": cmds}
 
 
 @app.get("/api/jobs")
@@ -245,12 +272,7 @@ def get_job_log(job_id: str) -> dict[str, Any]:
     if not row:
         raise HTTPException(status_code=404, detail="Job not found")
     lp = Path(row["log_path"])
-    return {
-        "id": job_id,
-        "status": row["status"],
-        "exit_code": row["exit_code"],
-        "log": lp.read_text(encoding="utf-8", errors="replace") if lp.exists() else "",
-    }
+    return {"id": job_id, "status": row["status"], "exit_code": row["exit_code"], "log": lp.read_text(encoding="utf-8", errors="replace") if lp.exists() else ""}
 
 
 @app.post("/api/jobs")
@@ -272,10 +294,7 @@ def create_job(req: PipelineRequest) -> dict[str, Any]:
     with _LOCK:
         with _db() as conn:
             conn.execute(
-                """
-                INSERT INTO jobs (id, created_at, status, action, run_id, pack_id, command, log_path, exit_code)
-                VALUES (:id, :created_at, :status, :action, :run_id, :pack_id, :command, :log_path, :exit_code)
-                """,
+                "INSERT INTO jobs (id, created_at, status, action, run_id, pack_id, command, log_path, exit_code) VALUES (:id, :created_at, :status, :action, :run_id, :pack_id, :command, :log_path, :exit_code)",
                 record,
             )
             conn.commit()
@@ -301,10 +320,7 @@ def write_config(name: str, req: ConfigSaveRequest) -> dict[str, Any]:
     safe = Path(name).name
     if not safe.endswith(".json"):
         raise HTTPException(status_code=400, detail="Only .json allowed")
-    try:
-        json.loads(req.content)
-    except Exception as exc:
-        raise HTTPException(status_code=400, detail=f"Invalid JSON: {exc}")
+    json.loads(req.content)
     (CONFIG_DIR / safe).write_text(req.content, encoding="utf-8")
     return {"ok": True, "name": safe}
 
@@ -317,10 +333,7 @@ def list_library(stage: str) -> list[dict[str, Any]]:
     base = roots[stage]
     if not base.exists():
         return []
-    return [
-        {"stage": stage, "rel_path": str(f.relative_to(base)), "size": f.stat().st_size, "ext": f.suffix.lower()}
-        for f in sorted(base.rglob("*")) if f.is_file()
-    ][:500]
+    return [{"stage": stage, "rel_path": str(f.relative_to(base)), "size": f.stat().st_size, "ext": f.suffix.lower()} for f in sorted(base.rglob("*")) if f.is_file()][:500]
 
 
 @app.get("/api/library/{stage}/file")
