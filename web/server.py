@@ -101,29 +101,73 @@ _init_db()
 
 
 def _discover_dsp_catalog() -> dict[str, dict[str, Any]]:
-    catalog: dict[str, dict[str, Any]] = {
+    sources: dict[str, dict[str, Any]] = {
         "dub_chord": {"presets": ["05_regennasser_pflaster_dub", "01_deep_chord", "02_tape_wash"], "params": {}},
-        "chain_filter": {"presets": ["01_svf_lp", "02_svf_hp", "03_svf_bp"], "params": {}},
         "spacedrone": {"presets": ["default"], "params": {}},
         "subterranea": {"presets": ["default"], "params": {}},
         "mycelium": {"presets": ["default"], "params": {}},
     }
+    effects: dict[str, dict[str, Any]] = {
+        "chain_filter": {"presets": ["01_svf_lp", "02_svf_hp", "03_svf_bp"], "params": {}},
+    }
+    ignore_names = {"presets", "profiles", "config", "manifest", "index", "catalog"}
+
+    def norm_name(raw: str) -> str:
+        name = raw.strip()
+        if name.endswith(".synapsdsp"):
+            name = name[:-len(".synapsdsp")]
+        return name.strip()
+
+    noise_prefixes = (
+        "test_", "example_", "gui_", "sweep_", "deep_pack_", "deep_rms_", "synaps_drum_",
+    )
+    noise_suffixes = (
+        "_job", "_export", "_proc", "_chain",
+    )
+    noise_exact = {
+        "synapsdsp_chain", "deep_rms_p02", "presets", "profiles", "config",
+    }
     for base in DSP_CANDIDATE_DIRS:
-        if not base.exists():
+        if not base.exists() or base.resolve() == CONFIG_DIR.resolve():
             continue
         for p in sorted(base.rglob("*.json")):
+            if p.name.startswith("."):
+                continue
             try:
                 data = json.loads(p.read_text(encoding="utf-8"))
             except Exception:
                 continue
-            mod = str(data.get("module") or p.parent.name or p.stem)
-            entry = catalog.setdefault(mod, {"presets": [], "params": {}})
-            preset_name = str(data.get("preset") or data.get("name") or p.stem)
-            if preset_name not in entry["presets"]:
+            if not isinstance(data, dict):
+                continue
+
+            raw_mod = data.get("module")
+            if not raw_mod:
+                parts = [part for part in p.relative_to(base).parts[:-1] if part.lower() != "presets"]
+                raw_mod = parts[-1] if parts else p.stem
+            mod = norm_name(str(raw_mod))
+            mod_l = mod.lower()
+            if (
+                not mod
+                or mod_l in ignore_names
+                or mod_l in noise_exact
+                or mod_l.startswith(noise_prefixes)
+                or mod_l.endswith(noise_suffixes)
+            ):
+                continue
+
+            is_effect = mod.startswith("chain_") or str(data.get("category", "")).lower() in {"effect", "effects", "fx", "modifier"}
+            target = effects if is_effect else sources
+            entry = target.setdefault(mod, {"presets": [], "params": {}})
+
+            preset_raw = data.get("preset") or data.get("name") or (p.stem if "presets" in p.parts else "default")
+            preset_name = norm_name(str(preset_raw))
+            if preset_name and preset_name.lower() not in ignore_names and preset_name not in entry["presets"]:
                 entry["presets"].append(preset_name)
+
             if isinstance(data.get("params"), dict):
                 entry["params"].update(data["params"])
-    return catalog
+
+    return {"sources": sources, "effects": effects, "modules": sources}
 
 
 def _resolve_cfg(name: str) -> Path:
@@ -249,7 +293,8 @@ def dsp_catalog() -> dict[str, Any]:
                 schema_mods = json.loads(res.stdout).get("modifiers", [])
             except Exception:
                 schema_mods = []
-    return {"modules": _discover_dsp_catalog(), "cli_modifiers": schema_mods}
+    cat = _discover_dsp_catalog()
+    return {"sources": cat["sources"], "effects": cat["effects"], "modules": cat["modules"], "cli_modifiers": schema_mods}
 
 
 @app.post("/api/preview-command")
