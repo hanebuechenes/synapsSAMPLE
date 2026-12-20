@@ -167,6 +167,8 @@ def _discover_dsp_catalog() -> dict[str, dict[str, Any]]:
             if isinstance(data.get("params"), dict):
                 entry["params"].update(data["params"])
 
+    for fx_name in ("cloud_reverb", "sub_pump_duck", "tape_dub_echo"):
+        sources.pop(fx_name, None)
     return {"sources": sources, "effects": effects, "modules": sources}
 
 
