@@ -70,23 +70,22 @@
 </head>
 <body>
   <header>
-    <div class="brand">SYNAPSLABS <span>//</span> synapsSAMPLE v3.1</div>
-    <div class="tabs">
-      <button class="tab active" data-tab="pipeline">Pipeline &amp; DSP</button>
-      <button class="tab" data-tab="library">Raw / Proc / Exports</button>
-      <button class="tab" data-tab="configs">Job &amp; Export JSON</button>
-      <button class="tab" data-tab="packs">Packs &amp; Audition</button>
-      <button class="tab" data-tab="registry">Registry &amp; CLI</button>
-    </div>
-  </header>
-  <main>
-    <section id="tab-pipeline" class="panel active">
-      <div class="preset-bar">
-        <span class="preset-label">PRESET / CONFIG SET</span>
-        <select id="preset_select"></select>
-        <button class="load-btn" onclick="presetLoad()">Load</button>
-        <button class="save-btn" onclick="presetSave()">Save</button>
-        <button class="new-btn" onclick="presetNew()">New</button>
+    <div id="presetConfigBox" data-v="PRESET_CONFIG_SPLIT_V1" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:center;">
+        <div style="display:flex;gap:6px;align-items:center;min-width:0;">
+          <span style="font-size:11px;letter-spacing:0.05em;white-space:nowrap;">PRESET</span>
+          <select id="preset_select" style="flex:1;min-width:0;"></select>
+          <button type="button" class="load-btn" onclick="presetLoad()">Load</button>
+          <button type="button" class="save-btn" onclick="presetSave()">Save</button>
+          <button type="button" class="new-btn" onclick="presetNew()">New</button>
+        </div>
+        <div style="display:flex;gap:6px;align-items:center;min-width:0;">
+          <span style="font-size:11px;letter-spacing:0.05em;white-space:nowrap;">CONFIG</span>
+          <select id="configSelect" style="flex:1;min-width:0;"></select>
+          <button type="button" class="load-btn" onclick="configLoad()">Load</button>
+          <button type="button" class="save-btn" onclick="configSave()">Save</button>
+          <button type="button" class="new-btn" onclick="configNew()">New</button>
+          <span class="preset-status" id="preset_status" style="margin-left:auto;white-space:nowrap;">bereit</span>
+        </div>
         <div id="brainAssistRow" data-v="BRAIN_ASSIST_ROW_V3" style="flex-basis:100%;width:100%;display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.12);">
           <span style="font-size:11px;letter-spacing:0.06em;opacity:0.85;">BRAIN</span>
           <select id="brainField" title="Brain Assist Feld">
@@ -98,7 +97,6 @@
           <select id="brainPick" title="Brain Vorschlag übernehmen" onchange="brainApplyPick()" style="display:none;max-width:340px;"></select>
           <button type="button" onclick="brainPullPreset()">Brain: Set holen</button>
         </div>
-        <span class="preset-status" id="preset_status">bereit</span>
       </div>
       <div class="panel active two-col" style="padding:0">
       <div class="card">
@@ -844,6 +842,27 @@ function brainApplyPick() {
   }
   const status = document.getElementById('preset_status') || document.getElementById('status');
   if (status) status.textContent = `Übernommen (${field}): ${typeof val === 'string' ? val : JSON.stringify(val)}`;
+}
+</script>
+
+
+<script>
+// CONFIG_SPLIT_HELPERS_V1
+async function configLoad() {
+  const ps = document.getElementById('presetSelect');
+  const cs = document.getElementById('configSelect');
+  if (ps && cs && cs.value) {
+    const prev = ps.value;
+    ps.value = cs.value;
+    if (typeof presetLoad === 'function') await presetLoad();
+    ps.value = prev;
+  }
+}
+async function configSave() {
+  if (typeof presetSave === 'function') await presetSave();
+}
+async function configNew() {
+  if (typeof presetNew === 'function') await presetNew();
 }
 </script>
 
