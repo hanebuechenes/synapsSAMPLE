@@ -94,6 +94,10 @@ def _init_db() -> None:
         cols = {r[1] for r in conn.execute("PRAGMA table_info(jobs)").fetchall()}
         if "action" not in cols:
             conn.execute("ALTER TABLE jobs ADD COLUMN action TEXT NOT NULL DEFAULT 'pipeline'")
+        if "run_id" not in cols:
+            conn.execute("ALTER TABLE jobs ADD COLUMN run_id TEXT NOT NULL DEFAULT ''")
+        if "pack_id" not in cols:
+            conn.execute("ALTER TABLE jobs ADD COLUMN pack_id TEXT NOT NULL DEFAULT ''")
         conn.commit()
 
 
@@ -205,8 +209,8 @@ def _build_commands(req: PipelineRequest) -> list[list[str]]:
     if req.action == "export":
         cmds = [[cli, "export", proc_run, exp_cfg]]
         if req.dedup_mode != "off" and DEDUP_SCRIPT.exists():
-            dcmd = ["python3", str(DEDUP_SCRIPT), str(OUT_DIR / req.pack_id)]
-            if req.ignore_pack:
+            dcmd = ["python3", str(DEDUP_SCRIPT), str(OUT_DIR / req.pack_id), "--ignore-pack", req.pack_id]
+            if req.ignore_pack and req.ignore_pack != req.pack_id:
                 dcmd.extend(["--ignore-pack", req.ignore_pack])
             cmds.append(dcmd)
         return cmds
