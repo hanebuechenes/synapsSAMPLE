@@ -1,0 +1,60 @@
+{
+  "kind": "synaps_preset",
+  "seed": 7101,
+  "audio": {
+    "channels": 2,
+    "bit_depth": 24,
+    "block_size": 256,
+    "sample_rate": 48000
+  },
+  "label": "Pack 01 \u2013 Deep Techno",
+  "sweep": {
+    "target": "voice_params.note",
+    "values": [
+      24,
+      27,
+      29,
+      31,
+      34,
+      36,
+      39,
+      41,
+      43,
+      46,
+      48,
+      51
+    ]
+  },
+  "targets": [
+    "mpc_x",
+    "ableton_live"
+  ],
+  "dsp_chain": [
+    {
+      "module": "chain_filter",
+      "params": {},
+      "preset": "01_svf_lp"
+    },
+    {
+      "module": "chain_delay",
+      "params": {},
+      "preset": "default"
+    }
+  ],
+  "key_range": "C1..C4",
+  "root_note": "C2",
+  "seed_mode": "per_step",
+  "item_count": 12,
+  "include_warn": true,
+  "voice_params": {
+    "gain": 0.78,
+    "note": 36,
+    "module": "dub_chord",
+    "preset": "05_regennasser_pflaster_dub",
+    "velocity": 118,
+    "end_freq_hz": 42,
+    "duration_sec": 0.65,
+    "start_freq_hz": 110
+  },
+  "mpc_max_name_len": 48
+}

@@ -1,0 +1,191 @@
+{
+  "kind": "synaps_preset",
+  "label": "Pack 01 – Deep Techno (Full Pack)",
+  "job_config": "gui_job.json",
+  "proc_config": "example_proc.json",
+  "export_config": "gui_export.json",
+  "run_id": "2026-12-20_pack01-deep-techno_r01",
+  "pack_id": "2026-12-20_pack01-deep-techno_p01",
+  "seed": 7101,
+  "seed_mode": "per_step",
+  "item_count": 12,
+  "key_range": "C1..C4",
+  "root_note": "C2",
+  "mpc_max_name_len": 48,
+  "include_warn": true,
+  "targets": [
+    "mpc_x",
+    "ableton_live"
+  ],
+  "audio": {
+    "sample_rate": 48000,
+    "bit_depth": 24,
+    "channels": 2,
+    "block_size": 256
+  },
+  "voice_params": {
+    "module": "dub_chord",
+    "preset": "05_regennasser_pflaster_dub",
+    "note": 36,
+    "velocity": 118,
+    "duration_sec": 0.65,
+    "start_freq_hz": 110,
+    "end_freq_hz": 42,
+    "gain": 0.78
+  },
+  "dsp_chain": [
+    {
+      "module": "chain_filter",
+      "preset": "01_svf_lp",
+      "params": {}
+    },
+    {
+      "module": "chain_delay",
+      "preset": "default",
+      "params": {}
+    }
+  ],
+  "sweep": {
+    "target": "voice_params.note",
+    "values": [24, 27, 29, 31, 34, 36, 39, 41, 43, 46, 48, 51]
+  },
+  "patches": [
+    {
+      "name": "01_dub_chords",
+      "category": "instrument",
+      "item_count": 12,
+      "voice_params": {
+        "module": "dub_chord",
+        "preset": "05_regennasser_pflaster_dub",
+        "note": 36,
+        "velocity": 118,
+        "duration_sec": 0.65,
+        "start_freq_hz": 110,
+        "end_freq_hz": 42,
+        "gain": 0.78
+      },
+      "dsp_chain": [
+        { "module": "chain_filter", "preset": "01_svf_lp", "params": {} },
+        { "module": "chain_delay", "preset": "default", "params": {} }
+      ],
+      "sweep": {
+        "target": "voice_params.note",
+        "values": [24, 27, 29, 31, 34, 36, 39, 41, 43, 46, 48, 51]
+      }
+    },
+    {
+      "name": "02_deep_sub",
+      "category": "instrument",
+      "item_count": 12,
+      "voice_params": {
+        "module": "deep_sub",
+        "preset": "default",
+        "note": 24,
+        "velocity": 120,
+        "duration_sec": 1.2,
+        "start_freq_hz": 65,
+        "end_freq_hz": 32,
+        "gain": 0.82
+      },
+      "dsp_chain": [
+        { "module": "chain_saturator", "preset": "default", "params": {} },
+        { "module": "chain_filter", "preset": "01_svf_lp", "params": {} }
+      ],
+      "sweep": {
+        "target": "voice_params.note",
+        "values": [24, 26, 27, 29, 31, 32, 34, 36, 38, 39, 41, 43]
+      }
+    },
+    {
+      "name": "03_spacedrone_pads",
+      "category": "instrument",
+      "item_count": 7,
+      "voice_params": {
+        "module": "spacedrone",
+        "preset": "default",
+        "note": 36,
+        "velocity": 100,
+        "duration_sec": 2.8,
+        "start_freq_hz": 130,
+        "end_freq_hz": 65,
+        "gain": 0.72
+      },
+      "dsp_chain": [
+        { "module": "chain_reverb", "preset": "default", "params": {} },
+        { "module": "chain_chorus", "preset": "default", "params": {} }
+      ],
+      "sweep": {
+        "target": "voice_params.note",
+        "values": [36, 39, 43, 46, 48, 51, 55]
+      }
+    },
+    {
+      "name": "04_kicks",
+      "category": "drum_oneshot",
+      "item_count": 12,
+      "voice_params": {
+        "module": "deep_kick",
+        "preset": "default",
+        "note": 36,
+        "velocity": 127,
+        "duration_sec": 0.55,
+        "start_freq_hz": 120,
+        "end_freq_hz": 38,
+        "gain": 0.88
+      },
+      "dsp_chain": [
+        { "module": "chain_comp", "preset": "default", "params": {} },
+        { "module": "chain_saturator", "preset": "default", "params": {} }
+      ],
+      "sweep": {
+        "target": "voice_params.start_freq_hz",
+        "values": [90, 98, 105, 112, 120, 128, 136, 145, 155, 165, 175, 190]
+      }
+    },
+    {
+      "name": "05_hihats",
+      "category": "drum_oneshot",
+      "item_count": 12,
+      "voice_params": {
+        "module": "deep_hat",
+        "preset": "default",
+        "note": 42,
+        "velocity": 115,
+        "duration_sec": 0.18,
+        "start_freq_hz": 8000,
+        "end_freq_hz": 4000,
+        "gain": 0.72
+      },
+      "dsp_chain": [
+        { "module": "chain_filter", "preset": "01_svf_lp", "params": {} }
+      ],
+      "sweep": {
+        "target": "voice_params.duration_sec",
+        "values": [0.06, 0.08, 0.10, 0.12, 0.15, 0.18, 0.22, 0.26, 0.30, 0.36, 0.42, 0.50]
+      }
+    },
+    {
+      "name": "06_percussion",
+      "category": "drum_oneshot",
+      "item_count": 12,
+      "voice_params": {
+        "module": "deep_perc",
+        "preset": "default",
+        "note": 48,
+        "velocity": 112,
+        "duration_sec": 0.32,
+        "start_freq_hz": 420,
+        "end_freq_hz": 120,
+        "gain": 0.76
+      },
+      "dsp_chain": [
+        { "module": "chain_delay", "preset": "default", "params": {} },
+        { "module": "chain_reverb", "preset": "default", "params": {} }
+      ],
+      "sweep": {
+        "target": "voice_params.start_freq_hz",
+        "values": [240, 290, 340, 400, 460, 520, 600, 690, 780, 880, 1020, 1200]
+      }
+    }
+  ]
+}

@@ -87,6 +87,15 @@
         <button class="load-btn" onclick="presetLoad()">Load</button>
         <button class="save-btn" onclick="presetSave()">Save</button>
         <button class="new-btn" onclick="presetNew()">New</button>
+        <span id="brainAssistBar" data-v="BRAIN_ASSIST_UI_V1" style="margin-left:10px;display:inline-flex;gap:6px;align-items:center;">
+          <select id="brainField" title="Brain Assist Feld">
+            <option value="voice_params.module">module</option>
+            <option value="voice_params.preset">preset</option>
+            <option value="dsp_chain">dsp_chain</option>
+          </select>
+          <button type="button" onclick="brainSuggest()">Brain: Optionen</button>
+          <button type="button" onclick="brainPullPreset()">Brain: Set holen</button>
+        </span>
         <span class="preset-status" id="preset_status">bereit</span>
       </div>
       <div class="panel active two-col" style="padding:0">
@@ -738,5 +747,36 @@
     }
 
   </script>
+
+<script>
+// BRAIN_ASSIST_UI_V1
+async function brainSuggest() {
+  const field = document.getElementById('brainField')?.value || 'voice_params.module';
+  const r = await fetch(`/api/brain/suggest?field=${encodeURIComponent(field)}`);
+  const d = await r.json();
+  const items = (d.items || []).map(x => typeof x.value_json === 'string' ? x.value_json : JSON.stringify(x.value_json));
+  const msg = d.fallback ? `Brain fallback (${d.error || 'offline'})` : `${field}: ${items.join(' | ') || '(leer)'}`;
+  const status = document.getElementById('preset_status') || document.getElementById('status');
+  if (status) status.textContent = msg;
+  alert(msg);
+}
+async function brainPullPreset() {
+  const r = await fetch('/api/brain/preset', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({slug: 'pack01_deep_techno', save_to_presets: true})
+  });
+  const d = await r.json();
+  const status = document.getElementById('preset_status') || document.getElementById('status');
+  if (d.ok && d.saved_as) {
+    if (typeof presetRefresh === 'function') await presetRefresh();
+    else if (typeof loadConfigList === 'function') await loadConfigList();
+    if (status) status.textContent = `Brain Set geladen: ${d.saved_as}`;
+  } else {
+    alert(`Brain Preset Fehler/Fallback: ${d.error || r.status}`);
+  }
+}
+</script>
+
 </body>
 </html>

@@ -451,3 +451,72 @@ def sync_release(req: SyncReleaseRequest) -> dict[str, Any]:
         cmd.extend(["--author", str(req.author)])
     res = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
     return {"ok": res.returncode == 0, "returncode": res.returncode, "stdout": res.stdout, "stderr": res.stderr}
+
+
+# BRAIN_ASSIST_ROUTES_V1 (optionaler Zusatz, Standalone bleibt unberuehrt)
+import os as _os
+from fastapi import Query as _Query
+
+BRAIN_DSN = _os.getenv("SYNAPS_BRAIN_DSN", "dbname=synaps_brain user=synaps_brain host=/var/run/postgresql")
+
+def _brain_query(sql: str, params: tuple = ()):
+    try:
+        import psycopg
+        from psycopg.rows import dict_row
+        with psycopg.connect(BRAIN_DSN, connect_timeout=3, row_factory=dict_row) as conn:
+            with conn.cursor() as cur:
+                cur.execute(sql, params)
+                return True, (cur.fetchall() if cur.description else []), None
+    except Exception as exc:
+        return False, [], str(exc)
+
+@app.get("/api/brain/suggest")
+def brain_suggest(field: str = _Query(...), tag: str | None = None, limit: int = 12) -> dict[str, Any]:
+    if tag:
+        ok, rows, err = _brain_query(
+            """
+            SELECT id, field, value_json, tags, score, usage_count
+            FROM assist.option_catalog
+            WHERE field = %s AND %s = ANY(tags)
+            ORDER BY score DESC, id DESC
+            LIMIT %s
+            """,
+            (field, tag, limit),
+        )
+    else:
+        ok, rows, err = _brain_query(
+            """
+            SELECT id, field, value_json, tags, score, usage_count
+            FROM assist.option_catalog
+            WHERE field = %s
+            ORDER BY score DESC, id DESC
+            LIMIT %s
+            """,
+            (field, limit),
+        )
+    if not ok:
+        return {"ok": False, "fallback": True, "field": field, "items": [], "error": err}
+    return {"ok": True, "fallback": False, "field": field, "items": rows}
+
+@app.post("/api/brain/preset")
+def brain_preset(payload: dict[str, Any]) -> dict[str, Any]:
+    slug = Path(str(payload.get("slug") or "pack01_deep_techno")).name
+    save_file = bool(payload.get("save_to_presets", True))
+    ok, rows, err = _brain_query(
+        "SELECT slug, label, tags, bundle_json FROM assist.preset_templates WHERE slug = %s",
+        (slug,),
+    )
+    if not ok:
+        return {"ok": False, "fallback": True, "slug": slug, "error": err}
+    if not rows:
+        raise HTTPException(status_code=404, detail="Brain preset template not found")
+    row = rows[0]
+    bundle = row["bundle_json"]
+    saved_as = None
+    if save_file:
+        preset_dir = CONFIG_DIR / "presets"
+        preset_dir.mkdir(parents=True, exist_ok=True)
+        fname = f"brain_{slug}.json"
+        (preset_dir / fname).write_text(json.dumps(bundle, indent=2) + "\n", encoding="utf-8")
+        saved_as = f"presets/{fname}"
+    return {"ok": True, "fallback": False, "slug": slug, "saved_as": saved_as, "bundle": bundle}
