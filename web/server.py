@@ -353,136 +353,63 @@ def create_job(req: PipelineRequest) -> dict[str, Any]:
     return record
 
 
-@app.get("/api/configs")
-def list_configs() -> list[str]:
-    return sorted(p.name for p in CONFIG_DIR.glob("*.json"))
+PRESET_DIR = CONFIG_DIR / "presets"
+PRESET_DIR.mkdir(parents=True, exist_ok=True)
 
 
-@app.get("/api/configs/{name}")
-def read_config(name: str) -> dict[str, Any]:
-    target = CONFIG_DIR / Path(name).name
-    if not target.is_file():
-        raise HTTPException(status_code=404, detail="Config not found")
-    return {"name": target.name, "content": target.read_text(encoding="utf-8")}
-
-
-
-@app.post("/api/configs")
-def create_config(req: ConfigSaveRequest) -> dict[str, Any]:
-    safe = Path(req.name).name
+def _resolve_config_target(name: str, allow_create: bool = False) -> tuple[str, Path]:
+    raw = name.strip()
+    is_preset = raw.startswith("presets/") or raw.startswith("preset:")
+    clean = raw.removeprefix("preset:").removeprefix("presets/").strip()
+    safe = Path(clean).name
     if not safe.endswith(".json"):
         safe = f"{safe}.json"
     if safe in {".", ".."} or "/" in safe or "\\" in safe:
         raise HTTPException(status_code=400, detail="Invalid config name")
+    base = PRESET_DIR if is_preset else CONFIG_DIR
+    target = base / safe
+    if not allow_create and not target.is_file() and not is_preset and (PRESET_DIR / safe).is_file():
+        target = PRESET_DIR / safe
+        is_preset = True
+    rel = f"presets/{safe}" if is_preset else safe
+    return rel, target
+
+
+@app.get("/api/configs")
+def list_configs() -> list[str]:
+    presets = [f"presets/{p.name}" for p in sorted(PRESET_DIR.glob("*.json"))]
+    configs = [p.name for p in sorted(CONFIG_DIR.glob("*.json"))]
+    return presets + configs
+
+
+@app.get("/api/configs/{name:path}")
+def read_config(name: str) -> dict[str, Any]:
+    rel, target = _resolve_config_target(name)
+    if not target.is_file():
+        raise HTTPException(status_code=404, detail="Config not found")
+    return {"name": rel, "content": target.read_text(encoding="utf-8")}
+
+
+@app.post("/api/configs")
+def create_config(req: ConfigSaveRequest) -> dict[str, Any]:
+    rel, target = _resolve_config_target(req.name, allow_create=True)
     try:
         json.loads(req.content)
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Invalid JSON: {exc}")
-    target = CONFIG_DIR / safe
     if target.exists():
         raise HTTPException(status_code=409, detail="Config already exists")
     target.write_text(req.content, encoding="utf-8")
-    return {"ok": True, "name": safe}
+    return {"ok": True, "name": rel}
 
-@app.put("/api/configs/{name}")
+
+@app.put("/api/configs/{name:path}")
 def write_config(name: str, req: ConfigSaveRequest) -> dict[str, Any]:
-    safe = Path(name).name
-    if not safe.endswith(".json"):
-        raise HTTPException(status_code=400, detail="Only .json allowed")
+    rel, target = _resolve_config_target(name, allow_create=True)
     json.loads(req.content)
-    (CONFIG_DIR / safe).write_text(req.content, encoding="utf-8")
-    return {"ok": True, "name": safe}
+    target.write_text(req.content, encoding="utf-8")
+    return {"ok": True, "name": rel}
 
-
-@app.get("/api/library/{stage}")
-def list_library(stage: str) -> list[dict[str, Any]]:
-    roots = {"raw": RAW_DIR, "processed": PROC_DIR, "exports": OUT_DIR}
-    if stage not in roots:
-        raise HTTPException(status_code=400, detail="Unknown stage")
-    base = roots[stage]
-    if not base.exists():
-        return []
-    return [{"stage": stage, "rel_path": str(f.relative_to(base)), "size": f.stat().st_size, "ext": f.suffix.lower()} for f in sorted(base.rglob("*")) if f.is_file()][:500]
-
-
-@app.get("/api/library/{stage}/file")
-def stream_library_file(stage: str, path: str) -> FileResponse:
-    roots = {"raw": RAW_DIR, "processed": PROC_DIR, "exports": OUT_DIR}
-    if stage not in roots:
-        raise HTTPException(status_code=400, detail="Unknown stage")
-    target = _safe_resolve_under(roots[stage], path)
-    if not target.is_file():
-        raise HTTPException(status_code=404, detail="File not found")
-    media = "audio/wav" if target.suffix.lower() == ".wav" else "text/plain; charset=utf-8"
-    if target.suffix.lower() == ".json":
-        media = "application/json"
-    return FileResponse(str(target), media_type=media)
-
-
-
-@app.get("/api/packs/{pack_id}")
-def get_pack_details(pack_id: str) -> dict[str, Any]:
-    safe_name = Path(pack_id).name
-    pack_dir = OUT_DIR / safe_name
-    if not pack_dir.is_dir():
-        raise HTTPException(status_code=404, detail="Pack directory not found")
-
-    files: list[dict[str, Any]] = []
-    for f in sorted(pack_dir.rglob("*")):
-        if not f.is_file():
-            continue
-        rel = str(f.relative_to(pack_dir))
-        parts = f.relative_to(pack_dir).parts
-        target = parts[0] if len(parts) > 1 and parts[0] in ("ableton_live", "mpc_x") else "root"
-        files.append({
-            "rel_path": rel,
-            "target": target,
-            "size": f.stat().st_size,
-            "ext": f.suffix.lower(),
-            "is_audio": f.suffix.lower() in {".wav", ".flac", ".aif", ".aiff", ".ogg"},
-        })
-
-    manifest_path = pack_dir / "pack_manifest.json"
-    manifest: dict[str, Any] = {}
-    if manifest_path.is_file():
-        try:
-            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        except Exception:
-            manifest = {}
-
-    tracklist_path = pack_dir / "TRACKLIST.csv"
-    tracklist = tracklist_path.read_text(encoding="utf-8", errors="replace") if tracklist_path.is_file() else ""
-
-    return {
-        "pack_id": safe_name,
-        "manifest": manifest,
-        "tracklist": tracklist,
-        "files": files,
-    }
-
-
-@app.get("/api/packs/{pack_id}/file")
-def stream_pack_file(pack_id: str, path: str) -> FileResponse:
-    safe_name = Path(pack_id).name
-    pack_dir = OUT_DIR / safe_name
-    if not pack_dir.is_dir():
-        raise HTTPException(status_code=404, detail="Pack directory not found")
-    target = _safe_resolve_under(pack_dir, path)
-    if not target.is_file():
-        raise HTTPException(status_code=404, detail="File not found")
-    ext = target.suffix.lower()
-    media = "application/octet-stream"
-    if ext == ".wav":
-        media = "audio/wav"
-    elif ext == ".flac":
-        media = "audio/flac"
-    elif ext == ".ogg":
-        media = "audio/ogg"
-    elif ext == ".json":
-        media = "application/json"
-    elif ext in {".csv", ".txt"}:
-        media = "text/plain; charset=utf-8"
-    return FileResponse(str(target), media_type=media)
 
 @app.get("/api/exports")
 def list_exports() -> list[dict[str, Any]]:
