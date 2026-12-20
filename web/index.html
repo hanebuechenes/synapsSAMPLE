@@ -87,15 +87,17 @@
         <button class="load-btn" onclick="presetLoad()">Load</button>
         <button class="save-btn" onclick="presetSave()">Save</button>
         <button class="new-btn" onclick="presetNew()">New</button>
-        <span id="brainAssistBar" data-v="BRAIN_ASSIST_UI_V1" style="margin-left:10px;display:inline-flex;gap:6px;align-items:center;">
+        <div id="brainAssistRow" data-v="BRAIN_ASSIST_ROW_V2" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.12);">
+          <span style="font-size:11px;letter-spacing:0.06em;opacity:0.85;">BRAIN</span>
           <select id="brainField" title="Brain Assist Feld">
             <option value="voice_params.module">module</option>
             <option value="voice_params.preset">preset</option>
             <option value="dsp_chain">dsp_chain</option>
           </select>
           <button type="button" onclick="brainSuggest()">Brain: Optionen</button>
+          <select id="brainPick" title="Brain Vorschlag übernehmen" onchange="brainApplyPick()" style="display:none;max-width:340px;"></select>
           <button type="button" onclick="brainPullPreset()">Brain: Set holen</button>
-        </span>
+        </div>
         <span class="preset-status" id="preset_status">bereit</span>
       </div>
       <div class="panel active two-col" style="padding:0">
@@ -775,6 +777,73 @@ async function brainPullPreset() {
   } else {
     alert(`Brain Preset Fehler/Fallback: ${d.error || r.status}`);
   }
+}
+</script>
+
+
+<script>
+// BRAIN_ASSIST_APPLY_V1
+let _brainLastItems = [];
+const _origBrainSuggest = window.brainSuggest;
+window.brainSuggest = async function() {
+  const field = document.getElementById('brainField')?.value || 'voice_params.module';
+  const r = await fetch(`/api/brain/suggest?field=${encodeURIComponent(field)}`);
+  const d = await r.json();
+  const status = document.getElementById('preset_status') || document.getElementById('status');
+  const pick = document.getElementById('brainPick');
+  _brainLastItems = d.items || [];
+  if (d.fallback) {
+    if (pick) pick.style.display = 'none';
+    if (status) status.textContent = `Brain fallback (${d.error || 'offline'})`;
+    return;
+  }
+  if (pick) {
+    pick.innerHTML = '<option value="">-- übernehmen --</option>' + _brainLastItems.map((x, i) => {
+      const label = typeof x.value_json === 'string' ? x.value_json : JSON.stringify(x.value_json);
+      return `<option value="${i}">${label.slice(0, 60)}</option>`;
+    }).join('');
+    pick.style.display = _brainLastItems.length ? 'inline-block' : 'none';
+  }
+  if (status) status.textContent = `${field}: ${_brainLastItems.length} Treffer`;
+};
+
+function brainApplyPick() {
+  const pick = document.getElementById('brainPick');
+  const field = document.getElementById('brainField')?.value || 'voice_params.module';
+  const idx = Number(pick?.value);
+  if (!Number.isInteger(idx) || idx < 0 || !_brainLastItems[idx]) return;
+  const val = _brainLastItems[idx].value_json;
+
+  const setEl = (selectors, v) => {
+    for (const sel of selectors) {
+      const el = document.querySelector(sel);
+      if (el) {
+        el.value = typeof v === 'string' ? v : JSON.stringify(v);
+        el.dispatchEvent(new Event('change', {bubbles: true}));
+        el.dispatchEvent(new Event('input', {bubbles: true}));
+        return true;
+      }
+    }
+    return false;
+  };
+
+  if (field === 'voice_params.module') {
+    setEl(['[name="module"]', '#dsp_module', '#voice_module', 'select[data-field="voice_params.module"]'], val);
+  } else if (field === 'voice_params.preset') {
+    setEl(['[name="preset"]', '#dsp_preset', '#voice_preset', 'select[data-field="voice_params.preset"]'], val);
+  } else if (field === 'dsp_chain') {
+    const ta = document.querySelector('textarea[id*="json"], textarea[name*="json"], #json_editor');
+    if (ta) {
+      try {
+        const obj = JSON.parse(ta.value || '{}');
+        obj.dsp_chain = val;
+        ta.value = JSON.stringify(obj, null, 2);
+        ta.dispatchEvent(new Event('input', {bubbles: true}));
+      } catch (_) {}
+    }
+  }
+  const status = document.getElementById('preset_status') || document.getElementById('status');
+  if (status) status.textContent = `Übernommen (${field}): ${typeof val === 'string' ? val : JSON.stringify(val)}`;
 }
 </script>
 
