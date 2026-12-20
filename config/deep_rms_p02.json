@@ -14,8 +14,8 @@
   "normalization": {
     "mode": "rms",
     "target_rms_dbfs": -14.0,
-    "max_peak_dbfs": -1.0,
-    "target_peak_dbfs": -1.0
+    "max_peak_dbfs": -1.5,
+    "target_peak_dbfs": -1.5
   },
   "audio": {
     "sample_rate": 48000,

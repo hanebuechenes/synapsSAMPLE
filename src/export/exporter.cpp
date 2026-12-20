@@ -192,6 +192,36 @@ int run_export_pack(const std::string& proc_run_dir_str,
         exported_items.push_back(kv.second);
     }
 
+    {
+        std::ofstream tfs(pack_dir / "TRACKLIST.csv", std::ios::out | std::ios::trunc);
+        tfs << "proc_sample_id,source_sample_id,status,peak_dbfs,rms_dbfs\n";
+        for (const auto& s : exported_items) {
+            const auto& m = s.contains("metrics_after") && s["metrics_after"].is_object()
+                                ? s["metrics_after"]
+                                : json::object();
+            tfs << s.value("proc_sample_id", "") << ","
+                << s.value("source_sample_id", "") << ","
+                << s.value("status", "") << ","
+                << m.value("peak_dbfs", 0.0) << ","
+                << m.value("rms_dbfs", 0.0) << "\n";
+        }
+    }
+
+    {
+        std::ofstream rfs(pack_dir / "README_PACK_SPEC.txt", std::ios::out | std::ios::trunc);
+        rfs << "synapsLABS Sample Pack\n"
+            << "Pack ID: " << pack_id << "\n"
+            << "Format: 24-bit WAV / 48000 Hz\n"
+            << "Samples: " << exported_items.size() << "\n";
+    }
+
+    {
+        std::ofstream lfs(pack_dir / "LICENSE_synapsLABS_Sample.txt", std::ios::out | std::ios::trunc);
+        lfs << "synapsLABS Sample License (Royalty-Free)\n"
+            << "Kommerzielle Nutzung in Musik, Live-Sets und Videos erlaubt.\n"
+            << "Weiterverkauf, Redistribution oder KI-Training untersagt.\n";
+    }
+
     const json pack_manifest = {
         {"pack_id", pack_id},
         {"source_proc_dir", proc_dir.string()},
@@ -206,6 +236,17 @@ int run_export_pack(const std::string& proc_run_dir_str,
         std::ofstream ofs(existing_manifest_path, std::ios::out | std::ios::trunc);
         ofs << pack_manifest.dump(2) << '\n';
         ofs.flush();
+    }
+
+    if (exp_cfg.value("zip_release", false)) {
+        const fs::path zip_path = export_root / (pack_id + ".zip");
+        const std::string cmd = "cd " + export_root.string() + " && zip -qr " + zip_path.filename().string() + " " + pack_id;
+        const int rc = std::system(cmd.c_str());
+        if (rc != 0) {
+            std::cerr << "WARN: zip_release fehlgeschlagen (rc=" << rc << ")\n";
+        } else {
+            std::cout << "Release-ZIP erstellt: " << zip_path.string() << "\n";
+        }
     }
 
     std::cout << "Export fertig: " << exported_count << " Samples aktualisiert (gesamt im Pack: "

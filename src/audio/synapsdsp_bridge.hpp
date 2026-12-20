@@ -116,7 +116,7 @@ inline std::filesystem::path resolve_so_path(const std::string& so_or_mod_id) {
         mod_name = mod_name.substr(pos + 1);
     }
     const std::vector<fs::path> roots = {
-        "/home/cyrano/data/cloud.local.lan/Code/apps/synapsDSP/modules",
+        "/home/cyrano/data/cloud.local.lan/3CODE/apps/synapsDSP/modules",
         "../synapsDSP/modules",
         "./modules"
     };

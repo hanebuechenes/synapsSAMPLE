@@ -2,6 +2,7 @@
 #include "audio/voices_and_mods.hpp"
 #include "post/post_processor.hpp"
 #include "export/exporter.hpp"
+#include "audio/synapsdsp_bridge.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -240,6 +241,159 @@ AudioMetrics analyze_audio(const std::vector<float>& samples) {
     };
 }
 
+namespace {
+
+inline json load_json_if_exists(const std::filesystem::path& path) {
+    if (path.empty() || !std::filesystem::exists(path)) {
+        return json::object();
+    }
+    std::ifstream ifs(path);
+    if (!ifs.is_open()) {
+        return json::object();
+    }
+    json j;
+    ifs >> j;
+    return j;
+}
+
+inline std::filesystem::path resolve_dsp_preset_path(const std::string& module_name,
+                                                     const std::string& preset_ref) {
+    namespace fs = std::filesystem;
+    if (preset_ref.empty()) {
+        return {};
+    }
+    fs::path p(preset_ref);
+    if (p.is_absolute() && fs::exists(p)) {
+        return p;
+    }
+    const std::vector<fs::path> roots = {
+        "/home/cyrano/data/cloud.local.lan/3CODE/apps/synapsDSP/modules",
+        "../synapsDSP/modules",
+        "./modules"
+    };
+    for (const auto& root : roots) {
+        fs::path cand = root / (module_name + ".synapsdsp") / "presets" / preset_ref;
+        if (fs::exists(cand)) {
+            return cand;
+        }
+    }
+    return p;
+}
+
+inline json collect_dsp_params(const json& cfg, const std::string& module_name) {
+    json merged = json::object();
+    for (const char* key : {"dsp_preset_json", "preset_json"}) {
+        if (cfg.contains(key) && cfg[key].is_string()) {
+            const auto preset_path = resolve_dsp_preset_path(module_name, cfg[key].get<std::string>());
+            const json preset_json = load_json_if_exists(preset_path);
+            if (preset_json.contains("params") && preset_json["params"].is_object()) {
+                for (auto it = preset_json["params"].begin(); it != preset_json["params"].end(); ++it) {
+                    merged[it.key()] = it.value();
+                }
+            }
+        }
+    }
+    if (cfg.contains("params") && cfg["params"].is_object()) {
+        for (auto it = cfg["params"].begin(); it != cfg["params"].end(); ++it) {
+            merged[it.key()] = it.value();
+        }
+    }
+    return merged;
+}
+
+inline std::vector<float> render_synapsdsp_generator(const json& job,
+                                                       uint64_t seed,
+                                                       int sample_rate,
+                                                       int channels,
+                                                       int block_size,
+                                                       double duration_sec) {
+    const std::string mod_name = job.contains("dsp_module") && job["dsp_module"].is_string()
+                                     ? job["dsp_module"].get<std::string>()
+                                     : job.value("dsp_so_path", std::string("spacedrone"));
+    synaps::audio::detail::DspInstance inst(mod_name, sample_rate, block_size);
+    inst.reset(seed);
+    json merged = collect_dsp_params(job, mod_name);
+    if (job.contains("voice_params") && job["voice_params"].is_object()) {
+        for (auto it = job["voice_params"].begin(); it != job["voice_params"].end(); ++it) {
+            if (it.key() != "duration_sec") {
+                merged[it.key()] = it.value();
+            }
+        }
+    }
+    inst.apply_params(merged);
+
+    const int total_frames = std::max(1, static_cast<int>(std::llround(duration_sec * sample_rate)));
+    std::vector<float> out(static_cast<size_t>(total_frames) * static_cast<size_t>(channels), 0.0f);
+
+    std::vector<float> out_l(static_cast<size_t>(block_size), 0.0f);
+    std::vector<float> out_r(static_cast<size_t>(block_size), 0.0f);
+    float* out_ptrs[2] = {out_l.data(), out_r.data()};
+
+    int offset = 0;
+    while (offset < total_frames) {
+        const int n = std::min(block_size, total_frames - offset);
+        std::fill(out_l.begin(), out_l.end(), 0.0f);
+        std::fill(out_r.begin(), out_r.end(), 0.0f);
+        inst.process_block(nullptr, out_ptrs, static_cast<uint32_t>(n),
+                           static_cast<double>(sample_rate), nullptr, 0);
+        for (int i = 0; i < n; ++i) {
+            const size_t base = static_cast<size_t>(offset + i) * static_cast<size_t>(channels);
+            out[base] = out_l[static_cast<size_t>(i)];
+            if (channels > 1) {
+                out[base + 1] = out_r[static_cast<size_t>(i)];
+            }
+        }
+        offset += n;
+    }
+    return out;
+}
+
+inline void apply_synapsdsp_chain_block(const std::string& mod_name,
+                                      const json& m_params,
+                                      uint64_t seed,
+                                      int sample_rate,
+                                      int channels,
+                                      int block_size,
+                                      std::vector<float>& interleaved) {
+    const std::string target_mod = m_params.value("module", mod_name);
+    synaps::audio::detail::DspInstance inst(target_mod, sample_rate, block_size);
+    inst.reset(seed);
+    inst.apply_params(collect_dsp_params(m_params, target_mod));
+
+    const int total_frames = static_cast<int>(interleaved.size() / static_cast<size_t>(std::max(1, channels)));
+    std::vector<float> in_l(static_cast<size_t>(block_size), 0.0f);
+    std::vector<float> in_r(static_cast<size_t>(block_size), 0.0f);
+    const float* in_ptrs[2] = {in_l.data(), in_r.data()};
+
+    std::vector<float> out_l(static_cast<size_t>(block_size), 0.0f);
+    std::vector<float> out_r(static_cast<size_t>(block_size), 0.0f);
+    float* out_ptrs[2] = {out_l.data(), out_r.data()};
+
+    int offset = 0;
+    while (offset < total_frames) {
+        const int n = std::min(block_size, total_frames - offset);
+        for (int i = 0; i < n; ++i) {
+            const size_t base = static_cast<size_t>(offset + i) * static_cast<size_t>(channels);
+            in_l[static_cast<size_t>(i)] = interleaved[base];
+            in_r[static_cast<size_t>(i)] = (channels > 1) ? interleaved[base + 1] : interleaved[base];
+        }
+        std::fill(out_l.begin(), out_l.end(), 0.0f);
+        std::fill(out_r.begin(), out_r.end(), 0.0f);
+        inst.process_block(in_ptrs, out_ptrs, static_cast<uint32_t>(n),
+                           static_cast<double>(sample_rate));
+        for (int i = 0; i < n; ++i) {
+            const size_t base = static_cast<size_t>(offset + i) * static_cast<size_t>(channels);
+            interleaved[base] = out_l[static_cast<size_t>(i)];
+            if (channels > 1) {
+                interleaved[base + 1] = out_r[static_cast<size_t>(i)];
+            }
+        }
+        offset += n;
+    }
+}
+
+} // namespace
+
 std::vector<float> render_with_chain(const json& job,
                                      uint64_t seed,
                                      int index,
@@ -262,6 +416,26 @@ std::vector<float> render_with_chain(const json& job,
         .item_index = index
     };
 
+    const bool use_dsp_generator = (voice_id == "synapsdsp_module") ||
+                                   (job.contains("dsp_module") && job["dsp_module"].is_string()) ||
+                                   (job.contains("dsp_so_path") && job["dsp_so_path"].is_string());
+    if (use_dsp_generator) {
+        std::vector<float> full_out = render_synapsdsp_generator(
+            job, seed, sample_rate, channels, std::max(16, block_size), duration_sec);
+        if (job.contains("modifiers") && job["modifiers"].is_array()) {
+            for (const auto& m_cfg : job["modifiers"]) {
+                if (!m_cfg.is_object() || !m_cfg.contains("id") || !m_cfg["id"].is_string()) continue;
+                const std::string mid = m_cfg["id"].get<std::string>();
+                const json m_params = (m_cfg.contains("params") && m_cfg["params"].is_object())
+                                          ? m_cfg["params"] : json::object();
+                if (mid == "synapsdsp_chain" || m_params.contains("module")) {
+                    apply_synapsdsp_chain_block(mid, m_params, seed, sample_rate, channels,
+                                                std::max(16, block_size), full_out);
+                }
+            }
+        }
+        return full_out;
+    }
     auto voice = synaps::audio::make_voice(voice_id);
     voice->prepare(ctx, voice_params);
     voice->reset(seed);

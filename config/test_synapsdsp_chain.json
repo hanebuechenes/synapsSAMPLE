@@ -1,0 +1,18 @@
+{
+  "run_id": "2026-12-20_dsp_sub_delay_r01",
+  "job_id": "2026-12-20_dsp_sub_delay_r01",
+  "output_root": "./01_raw",
+  "item_count": 2,
+  "seed_base": 424242,
+  "audio": { "sample_rate": 48000, "channels": 2, "block_size": 256 },
+  "voice_id": "synapsdsp_module",
+  "dsp_module": "spacedrone",
+  "dsp_preset_json": "02_deep_void_sub.json",
+  "voice_params": { "duration_sec": 3.0, "space": 0.72 },
+  "modifiers": [
+    {
+      "id": "synapsdsp_chain",
+      "params": { "module": "stereo_delay", "params": { "space": 0.65 } }
+    }
+  ]
+}
