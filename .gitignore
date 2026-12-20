@@ -12,3 +12,6 @@ __pycache__/
 
 *.bak*
 *.pre_*
+
+*.bak*
+*.pre_*
