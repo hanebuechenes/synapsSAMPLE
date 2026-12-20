@@ -440,8 +440,14 @@ def check_dedup(pack_id: str) -> dict[str, Any]:
 
 @app.post("/api/registry/sync")
 def sync_release(req: SyncReleaseRequest) -> dict[str, Any]:
-    pack_dir = OUT_DIR / Path(req.pack_id).name
+    safe_pack = Path(req.pack_id).name
+    pack_dir = OUT_DIR / safe_pack
     if not pack_dir.is_dir():
         raise HTTPException(status_code=404, detail="Pack directory not found")
-    res = subprocess.run(["python3", str(SYNC_SCRIPT), str(pack_dir)], capture_output=True, text=True, timeout=60)
+    cmd = ["python3", str(SYNC_SCRIPT), str(pack_dir), "--pack-name", safe_pack]
+    if getattr(req, "version", None):
+        cmd.extend(["--version", str(req.version)])
+    if getattr(req, "author", None):
+        cmd.extend(["--author", str(req.author)])
+    res = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
     return {"ok": res.returncode == 0, "returncode": res.returncode, "stdout": res.stdout, "stderr": res.stderr}
