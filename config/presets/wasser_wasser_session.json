@@ -1,0 +1,58 @@
+{
+  "kind": "synaps_preset",
+  "label": "Wasser Wasser Field Session",
+  "job_config": "gui_job.json",
+  "proc_config": "example_proc.json",
+  "export_config": "gui_export.json",
+  "run_id": "2026-12-20_wasser-wasser_r01",
+  "pack_id": "2026-12-20_wasser-wasser_r01_p01",
+  "seed": 9090,
+  "seed_mode": "per_step",
+  "item_count": 8,
+  "key_range": "C2..C5",
+  "root_note": "C3",
+  "mpc_max_name_len": 48,
+  "include_warn": true,
+  "targets": [
+    "mpc_x",
+    "ableton_live"
+  ],
+  "audio": {
+    "sample_rate": 48000,
+    "bit_depth": 24,
+    "channels": 2,
+    "block_size": 256
+  },
+  "voice_params": {
+    "module": "water_bach",
+    "preset": "default",
+    "note": 48,
+    "velocity": 100,
+    "duration_sec": 2.4,
+    "start_freq_hz": 220,
+    "end_freq_hz": 90,
+    "gain": 0.75
+  },
+  "dsp_chain": [
+    {
+      "module": "chain_reverb",
+      "preset": "default",
+      "params": {}
+    },
+    {
+      "module": "chain_chorus",
+      "preset": "default",
+      "params": {}
+    }
+  ],
+  "sweep": {
+    "target": "voice_params.duration_sec",
+    "values": [
+      1.0,
+      1.5,
+      2.0,
+      2.5,
+      3.0
+    ]
+  }
+}

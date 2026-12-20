@@ -571,7 +571,7 @@
       const sel = document.getElementById('preset_select');
       if (!sel) return;
       const target = preferredName || activeConfig || names[0] || 'gui_job.json';
-      sel.innerHTML = names.map(n => `<option value="${n}">${n}</option>`).join('');
+      sel.innerHTML = names.map(n => `<option value="${n}">${n.startsWith('presets/') ? '[preset] ' + n.slice(8) : n}</option>`).join('');
       if (names.includes(target)) sel.value = target;
     }
 
@@ -665,19 +665,56 @@
     }
 
     async function presetNew() {
-      const suggested = `wasser_wasser_${new Date().toISOString().slice(0,10)}.json`;
-      const rawName = prompt('Neuer Preset-/Config-Dateiname (.json):', suggested);
+      const suggested = `presets/session_${new Date().toISOString().slice(0,10)}.json`;
+      const rawName = prompt('Neues Preset-Bundle (presets/*.json) oder Config:', suggested);
       if (!rawName) return;
-      const name = rawName.trim().endsWith('.json') ? rawName.trim() : `${rawName.trim()}.json`;
-      let template = document.getElementById('cfg_editor').value.trim();
-      if (!template) {
-        const base = await fetch('/api/configs/gui_job.json');
-        template = base.ok ? (await base.json()).content : '{"run_id":"new_run","item_count":6}';
-      }
+      const trimmed = rawName.trim();
+      const name = trimmed.endsWith('.json') ? trimmed : `${trimmed}.json`;
+      const bundle = {
+        kind: 'synaps_preset',
+        label: name.replace(/^presets\//, '').replace(/\.json$/, ''),
+        job_config: 'gui_job.json',
+        proc_config: 'example_proc.json',
+        export_config: 'gui_export.json',
+        run_id: document.getElementById('run_id').value.trim(),
+        pack_id: document.getElementById('pack_id').value.trim(),
+        seed: Number(document.getElementById('seed').value || 4201),
+        seed_mode: document.getElementById('seed_mode').value,
+        item_count: Number(document.getElementById('item_count').value || 6),
+        key_range: document.getElementById('key_range').value.trim(),
+        root_note: document.getElementById('root_note').value.trim(),
+        mpc_max_name_len: Number(document.getElementById('mpc_max_name_len').value || 48),
+        include_warn: document.getElementById('include_warn').checked,
+        targets: [
+          ...(document.getElementById('target_mpc').checked ? ['mpc_x'] : []),
+          ...(document.getElementById('target_ableton').checked ? ['ableton_live'] : []),
+        ],
+        audio: {
+          sample_rate: Number(document.getElementById('sample_rate').value || 48000),
+          bit_depth: Number(document.getElementById('bit_depth').value || 24),
+          channels: Number(document.getElementById('channels').value || 2),
+          block_size: Number(document.getElementById('block_size').value || 256),
+        },
+        voice_params: {
+          module: document.getElementById('dsp_module').value,
+          preset: document.getElementById('dsp_preset').value,
+          note: Number(document.getElementById('note').value || 36),
+          velocity: Number(document.getElementById('velocity').value || 115),
+          duration_sec: Number(document.getElementById('duration_sec').value || 0.35),
+          start_freq_hz: Number(document.getElementById('start_freq_hz').value || 110),
+          end_freq_hz: Number(document.getElementById('end_freq_hz').value || 45),
+          gain: Number(document.getElementById('gain').value || 0.72),
+        },
+        dsp_chain: chain,
+        sweep: {
+          target: document.getElementById('sweep_target').value.trim(),
+          values: document.getElementById('sweep_values').value.split(',').map(s => Number(s.trim())).filter(n => !Number.isNaN(n)),
+        },
+      };
       const r = await fetch('/api/configs', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({name, content: template}),
+        body: JSON.stringify({name, content: JSON.stringify(bundle, null, 2)}),
       });
       const res = await r.json();
       document.getElementById('cfg_status').textContent = JSON.stringify(res, null, 2);

@@ -1,0 +1,59 @@
+{
+  "kind": "synaps_preset",
+  "label": "Deep Kick Sweep",
+  "job_config": "test_deep_kick_delay_job.json",
+  "proc_config": "example_proc.json",
+  "export_config": "sweep_export.json",
+  "run_id": "2026-12-20_deep-kick_r01",
+  "pack_id": "2026-12-20_deep-kick_r01_p01",
+  "seed": 1337,
+  "seed_mode": "per_step",
+  "item_count": 2,
+  "key_range": "C1..C2",
+  "root_note": "C1",
+  "mpc_max_name_len": 48,
+  "include_warn": true,
+  "targets": [
+    "mpc_x",
+    "ableton_live"
+  ],
+  "audio": {
+    "sample_rate": 48000,
+    "bit_depth": 24,
+    "channels": 2,
+    "block_size": 256
+  },
+  "voice_params": {
+    "module": "deep_kick",
+    "preset": "default",
+    "note": 36,
+    "velocity": 127,
+    "duration_sec": 0.5,
+    "start_freq_hz": 120,
+    "end_freq_hz": 38,
+    "gain": 0.85
+  },
+  "dsp_chain": [
+    {
+      "module": "chain_comp",
+      "preset": "default",
+      "params": {}
+    },
+    {
+      "module": "chain_delay",
+      "preset": "default",
+      "params": {}
+    }
+  ],
+  "sweep": {
+    "target": "voice_params.start_freq_hz",
+    "values": [
+      36,
+      38,
+      40,
+      43,
+      45,
+      48
+    ]
+  }
+}

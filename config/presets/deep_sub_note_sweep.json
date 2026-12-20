@@ -1,0 +1,61 @@
+{
+  "kind": "synaps_preset",
+  "label": "Deep Sub Note Sweep",
+  "job_config": "test_deep_sub_note_sweep.json",
+  "proc_config": "example_proc.json",
+  "export_config": "deep_pack_export.json",
+  "run_id": "2026-12-20_deep-sub_r01",
+  "pack_id": "2026-12-20_deep-sub_r01_p01",
+  "seed": 1337,
+  "seed_mode": "per_step",
+  "item_count": 12,
+  "key_range": "C0..C3",
+  "root_note": "C1",
+  "mpc_max_name_len": 48,
+  "include_warn": true,
+  "targets": [
+    "mpc_x",
+    "ableton_live"
+  ],
+  "audio": {
+    "sample_rate": 48000,
+    "bit_depth": 24,
+    "channels": 2,
+    "block_size": 256
+  },
+  "voice_params": {
+    "module": "deep_sub",
+    "preset": "default",
+    "note": 24,
+    "velocity": 120,
+    "duration_sec": 1.2,
+    "start_freq_hz": 65,
+    "end_freq_hz": 32,
+    "gain": 0.8
+  },
+  "dsp_chain": [
+    {
+      "module": "chain_saturator",
+      "preset": "default",
+      "params": {}
+    },
+    {
+      "module": "chain_filter",
+      "preset": "01_svf_lp",
+      "params": {}
+    }
+  ],
+  "sweep": {
+    "target": "voice_params.note",
+    "values": [
+      24,
+      26,
+      28,
+      29,
+      31,
+      33,
+      35,
+      36
+    ]
+  }
+}
