@@ -9,3 +9,6 @@ build/
 __pycache__/
 *.pyc
 .venv/
+
+*.bak*
+*.pre_*
