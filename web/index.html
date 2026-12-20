@@ -917,21 +917,68 @@ async function configNew() {
 
 
 <script>
-// CONFIG_SELECT_MIRROR_V1
+// CONFIG_SELECT_MIRROR_V2: vorne nur Presets, hinten nur Configs
 (function() {
   const src = document.getElementById('preset_select');
   const dst = document.getElementById('configSelect');
   if (!src || !dst) return;
-  const mirror = () => {
-    if (!src.options.length) return;
-    const prev = dst.value;
-    dst.innerHTML = Array.from(src.options).map(o => `<option value="${o.value}">${o.textContent}</option>`).join('');
-    if (prev) dst.value = prev;
+
+  const isCfgVal = (v) => {
+    const s = String(v || '').trim();
+    if (s.startsWith('presets/') || s.startsWith('brain_')) return false;
+    return /(?:^|\/)(?:example_|gui_).+\.json$|config\.json$/i.test(s);
   };
-  const obs = new MutationObserver(mirror);
-  obs.observe(src, { childList: true, subtree: true });
-  window.addEventListener('DOMContentLoaded', () => setTimeout(mirror, 300));
-  setTimeout(mirror, 600);
+
+  let syncing = false;
+  const splitLists = () => {
+    if (syncing) return;
+    const rawOpts = Array.from(src.querySelectorAll('option'));
+    if (!rawOpts.length) return;
+
+    const presets = [];
+    const configs = [];
+    const seenP = new Set();
+    const seenC = new Set();
+
+    for (const o of rawOpts) {
+      const val = o.value;
+      const txt = (o.textContent || val).trim();
+      const grp = (o.parentElement && o.parentElement.tagName === 'OPTGROUP')
+        ? (o.parentElement.label || '').toLowerCase()
+        : '';
+
+      const isConfig = grp.includes('config') || (!grp.includes('preset') && isCfgVal(val));
+      if (isConfig) {
+        if (!seenC.has(val)) { seenC.add(val); configs.push({ val, txt }); }
+      } else {
+        if (!seenP.has(val)) { seenP.add(val); presets.push({ val, txt }); }
+      }
+    }
+
+    if (!presets.length && !configs.length) return;
+
+    syncing = true;
+    try {
+      const prevP = src.value;
+      if (presets.length) {
+        src.innerHTML = presets.map(x => `<option value="${x.val}">${x.txt}</option>`).join('');
+        if (presets.some(x => x.val === prevP)) src.value = prevP;
+      }
+
+      const prevC = dst.value;
+      if (configs.length) {
+        dst.innerHTML = configs.map(x => `<option value="${x.val}">${x.txt}</option>`).join('');
+        if (configs.some(x => x.val === prevC)) dst.value = prevC;
+      }
+    } finally {
+      setTimeout(() => { syncing = false; }, 50);
+    }
+  };
+
+  new MutationObserver(splitLists).observe(src, { childList: true, subtree: true });
+  window.addEventListener('DOMContentLoaded', () => setTimeout(splitLists, 250));
+  setTimeout(splitLists, 500);
+  setTimeout(splitLists, 1200);
 })();
 </script>
 
